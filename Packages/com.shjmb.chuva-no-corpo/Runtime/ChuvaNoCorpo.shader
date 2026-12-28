@@ -1,0 +1,127 @@
+// Camada de agua transparente por cima do material da pele. Built-in RP, PC.
+Shader "Joseph/Chuva no Corpo"
+{
+    Properties
+    {
+        _ChuvaForca ("Ligado (0 = seco, 1 = molhado)", Range(0,1)) = 1
+        _ChuvaParadas ("Quantidade de gotas paradas", Range(0,1)) = 0.6
+        _ChuvaEscorrendo ("Quantidade de gotas escorrendo", Range(0,1)) = 0.65
+        _ChuvaVelocidade ("Velocidade", Range(0,4)) = 1
+        _ChuvaTamanho ("Tamanho das gotas", Range(0.3,3)) = 1
+        _ChuvaRelevo ("Relevo", Range(0,2)) = 1
+        _ChuvaBrilho ("Brilho / reflexo", Range(0,3)) = 1
+        _ChuvaPele ("Pele molhada (escurece)", Range(0,0.6)) = 0.14
+        _ChuvaPelicula ("Brilho da pele molhada", Range(0,3)) = 1
+        _ChuvaPoros ("Poros da pele", Range(0,2)) = 1
+        _ChuvaCorInterna ("Luz dentro da gota", Color) = (1,0.82,0.72,1)
+        _ChuvaMascara ("Mascara (branco = molha)", 2D) = "white" {}
+        [NoScaleOffset] _ChuvaTexGotas ("Textura: gotas paradas", 2D) = "black" {}
+        [NoScaleOffset] _ChuvaTexEscorre ("Textura: gotas escorrendo", 2D) = "black" {}
+        [NoScaleOffset] _ChuvaTexPele ("Textura: pele", 2D) = "black" {}
+        [Toggle] _ChuvaGravidade ("Gotas seguem a gravidade", Float) = 1
+        [Toggle] _ChuvaUsarUV ("Usar UV (sem preparar a malha)", Float) = 0
+        _ChuvaEscalaUV ("Escala no modo UV", Range(0.2,5)) = 1.5
+    }
+    SubShader
+    {
+        Tags { "RenderType"="Transparent" "Queue"="AlphaTest+20" "IgnoreProjector"="True" "VRCFallback"="Hidden" }
+        Pass
+        {
+            Tags { "LightMode"="ForwardBase" }
+            Blend One OneMinusSrcAlpha
+            ZWrite Off
+            ZTest LEqual
+            Offset -1,-1
+            Cull Back
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma target 4.0
+            #pragma multi_compile_instancing
+            #pragma multi_compile_fog
+            #include "UnityCG.cginc"
+            #include "UnityLightingCommon.cginc"
+            sampler2D _ChuvaTexGotas,_ChuvaTexEscorre,_ChuvaTexPele;
+            #define CH_TEX(s,uv,dx,dy) tex2Dgrad(s,uv,dx,dy)
+            #define CH_BRANCH [branch]
+            #include "ChuvaCore.cginc"
+
+            sampler2D _ChuvaMascara; float4 _ChuvaMascara_ST; float4 _ChuvaCorInterna;
+            float _ChuvaForca,_ChuvaParadas,_ChuvaEscorrendo,_ChuvaVelocidade,_ChuvaTamanho,_ChuvaRelevo;
+            float _ChuvaBrilho,_ChuvaPele,_ChuvaPelicula,_ChuvaPoros,_ChuvaUsarUV,_ChuvaEscalaUV,_ChuvaGravidade;
+
+            struct appdata
+            {
+                float4 vertex:POSITION; float3 normal:NORMAL; float4 tangent:TANGENT; float2 uv:TEXCOORD0; float3 restT:TEXCOORD5;
+                float3 rest:TEXCOORD6; float3 restN:TEXCOORD7;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+            struct v2f
+            {
+                float4 pos:SV_POSITION; float2 uv:TEXCOORD0; float3 wpos:TEXCOORD1; float3 n:TEXCOORD2;
+                float3 rest:TEXCOORD3; float3 restN:TEXCOORD4;
+                UNITY_FOG_COORDS(5)
+                float3 queda:TEXCOORD6;
+                UNITY_VERTEX_OUTPUT_STEREO
+            };
+            v2f vert(appdata v)
+            {
+                v2f o;
+                UNITY_SETUP_INSTANCE_ID(v);
+                UNITY_INITIALIZE_OUTPUT(v2f,o);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+                o.pos=UnityObjectToClipPos(v.vertex);
+                o.wpos=mul(unity_ObjectToWorld,v.vertex).xyz;
+                o.n=UnityObjectToWorldNormal(v.normal);
+                o.uv=v.uv;
+                o.rest=_ChuvaUsarUV>.5?float3(v.uv*_ChuvaEscalaUV,0):v.rest;
+                o.restN=_ChuvaUsarUV>.5?float3(0,0,1):v.restN;
+                // compara a pele na pose atual com a pose de repouso e leva a gravidade para la
+                float3 rT=_ChuvaUsarUV>.5?float3(1,0,0):v.restT;
+                o.queda=float3(0,-1,0);
+                if(_ChuvaGravidade>.5 && dot(rT,rT)>.1 && dot(v.tangent.xyz,v.tangent.xyz)>.1)
+                {
+                    float3 nw=normalize(o.n), tw=UnityObjectToWorldDir(v.tangent.xyz);
+                    tw=normalize(tw-nw*dot(tw,nw));
+                    float3 rN=normalize(o.restN); rT=normalize(rT-rN*dot(rT,rN));
+                    float lado=_ChuvaUsarUV>.5?v.tangent.w*unity_WorldTransformParams.w:1.0;
+                    o.queda=-(rT*tw.y+cross(rN,rT)*(cross(nw,tw).y*lado)+rN*nw.y);
+                }
+                UNITY_TRANSFER_FOG(o,o.pos);
+                if(_ChuvaForca<.002) o.pos=float4(2,2,2,1); // desligado: nao desenha nada
+                return o;
+            }
+            float4 frag(v2f i):SV_Target
+            {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
+                float m=tex2D(_ChuvaMascara,TRANSFORM_TEX(i.uv,_ChuvaMascara)).r*_ChuvaForca;
+                if(m<.004) return float4(0,0,0,0);
+                float3 N=normalize(i.n), V=normalize(_WorldSpaceCameraPos-i.wpos);
+                float3 rest=i.rest/_ChuvaTamanho;
+                float px=max(length(ddx(rest)),length(ddy(rest)));
+                float3 poros; float2 filme;
+                float run=1.0-smoothstep(.55,.9,abs(_ChuvaGravidade>.5?N.y:normalize(i.restN).y));
+                float4 r=ch_rain(rest,normalize(i.restN),i.queda,run,_Time.y*_ChuvaVelocidade,_ChuvaParadas*m,_ChuvaEscorrendo*m,px,poros,filme);
+                float3 g=ch_surfgrad(r.xyz*_ChuvaRelevo,i.wpos,rest,N);
+                float3 gp=ch_surfgrad(poros*_ChuvaPoros*(1.0-.6*filme.y),i.wpos,rest,N);
+                float3 n=normalize(N-g-gp*.12), np=normalize(N-gp);
+
+                // luz: direcional da cena, ou a direcao principal das light probes
+                float3 shDir=unity_SHAr.xyz+unity_SHAg.xyz+unity_SHAb.xyz;
+                float3 amb=max(0,ShadeSH9(float4(N,1)));
+                bool temLuz=dot(_LightColor0.rgb,1)>.01;
+                float3 L=temLuz?normalize(_WorldSpaceLightPos0.xyz+float3(0,1e-4,0)):normalize(shDir+float3(0,1e-3,0));
+                float3 LC=temLuz?min(_LightColor0.rgb,2):amb;
+
+                // reflexo do mundo so onde ha gota; a pelicula usa a luz ambiente
+                float3 envG=amb;
+                [branch] if(r.w>.01) envG=DecodeHDR(UNITY_SAMPLE_TEXCUBE_LOD(unity_SpecCube0,reflect(-V,n),1),unity_SpecCube0_HDR);
+                float4 res=ch_shade(N,V,L,LC,amb,envG,amb,n,np,g,r.w*saturate(m*4.0),filme,px,m,_ChuvaPele,_ChuvaPelicula,_ChuvaBrilho,_ChuvaCorInterna.rgb);
+                float3 cor=res.rgb; float a=res.a;
+                UNITY_APPLY_FOG_COLOR(i.fogCoord,cor,float4(0,0,0,0));
+                return float4(cor,a);
+            }
+            ENDCG
+        }
+    }
+}

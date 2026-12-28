@@ -1,0 +1,26 @@
+{
+  "name": "com.shjmb.chuva-no-corpo",
+  "displayName": "Chuva no Corpo",
+  "version": "1.0.2",
+  "unity": "2022.3",
+  "description": "Gotas de chuva animadas e pele molhada para avatares de VRChat (PC). Funciona por cima do Poiyomi e cria o menu do jogo com o VRCFury.",
+  "author": {
+    "name": "sh-jmb",
+    "email": "sh-jmb@users.noreply.github.com",
+    "url": "https://github.com/sh-jmb"
+  },
+  "vpmDependencies": {
+    "com.vrchat.avatars": ">=3.5.0",
+    "com.vrcfury.vrcfury": ">=1.0.0"
+  },
+  "legacyFiles": {
+    "Assets\\ChuvaNoCorpo\\ChuvaNoCorpo.shader": "",
+    "Assets\\ChuvaNoCorpo\\ChuvaCore.cginc": "",
+    "Assets\\ChuvaNoCorpo\\Editor\\ChuvaNoCorpoEditor.cs": "",
+    "Assets\\ChuvaNoCorpo\\Editor\\ChuvaMenuVRChat.cs": "",
+    "Assets\\ChuvaNoCorpo\\Editor\\ChuvaManutencao.cs": ""
+  },
+  "legacyFolders": {
+    "Assets\\ChuvaNoCorpo\\Texturas": ""
+  }
+}
