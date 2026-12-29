@@ -23,6 +23,11 @@ public class ChuvaJanela : EditorWindow
     [SerializeField] ChuvaMenuOpcoes opcoes = new ChuvaMenuOpcoes(); [SerializeField] VRCAvatarDescriptor menuDe;
     [SerializeField] bool[] secoes = { true, false, true }; // gotas, pele, onde molha
     ChuvaSimulador simulador = new ChuvaSimulador();
+    // o que estava escolhido em cada avatar, para trocar e voltar sem perder nada
+    class Guardado { public SkinnedMeshRenderer malha; public int[] partes, tipos; public List<Marca> outras; public bool seca; public Material rascunho; public ChuvaMenuOpcoes opcoes; }
+    readonly List<Guardado> guardados = new List<Guardado>();
+    GameObject semDescriptor; // avatar selecionado sem o VRC Avatar Descriptor
+    bool seguir;
 
     ChuvaPalco palco;
     Material rascunho;
@@ -156,11 +161,22 @@ public class ChuvaJanela : EditorWindow
     void Trocar(SkinnedMeshRenderer r)
     {
         bool mesmo = smr != null && r != null && Avatar == r.GetComponentInParent<VRCAvatarDescriptor>(true);
+        Guardado volta = null;
         if (!mesmo)
         {
-            outras.Clear();
-            if (rascunho != null) DestroyImmediate(rascunho);
+            if (Avatar != null) guardados.Add(new Guardado { malha = smr, partes = partes, tipos = tipos, outras = outras, seca = seca, rascunho = rascunho, opcoes = menuDe == Avatar ? opcoes : null });
+            else if (rascunho != null) DestroyImmediate(rascunho);
+            outras = new List<Marca>();
             rascunho = null;
+            VRCAvatarDescriptor av = r != null ? r.GetComponentInParent<VRCAvatarDescriptor>(true) : null;
+            volta = av != null ? DoAvatar(av) : null;
+            if (volta != null)
+            {
+                guardados.Remove(volta);
+                outras = volta.outras; rascunho = volta.rascunho;
+                if (volta.opcoes != null) { opcoes = volta.opcoes; menuDe = av; simulador = new ChuvaSimulador(); }
+                if (volta.malha != r) { if (!volta.seca) outras.Add(new Marca { malha = volta.malha, partes = volta.partes, tipos = volta.tipos }); volta = null; }
+            }
         }
         else if (r != smr && Rascunhada) outras.Add(new Marca { malha = smr, partes = partes, tipos = tipos });
         smr = r;
@@ -176,9 +192,73 @@ public class ChuvaJanela : EditorWindow
             var l = Enumerable.Range(0, Mathf.Min(ms.Length, r.sharedMesh.subMeshCount)).Where(i => ms[i] != null && pele.Any(p => ms[i].name.ToLowerInvariant().Contains(p))).ToList();
             partes = ja != null ? ja.partes : l.Count > 0 ? l.ToArray() : new[] { 0 };
         }
+        if (volta != null) { partes = volta.partes; tipos = volta.tipos; seca = volta.seca; }
         refazer = true;
         if (palco != null) { Carregar(); if (!mesmo) palco.Enquadrar(0, false); refazer = false; }
         Montar();
+    }
+
+    Guardado DoAvatar(VRCAvatarDescriptor av) { return guardados.Find(g => g.malha != null && g.malha.GetComponentInParent<VRCAvatarDescriptor>(true) == av); }
+
+    void Ir(VRCAvatarDescriptor av)
+    {
+        Guardado g = DoAvatar(av);
+        SkinnedMeshRenderer r = g != null ? g.malha : Sugerir(av);
+        if (r != null) Trocar(r);
+    }
+
+    // acompanha a Hierarchy. trocar = a selecao acabou de mudar; senao so confere o aviso,
+    // para nao desfazer uma troca feita pela lista da janela
+    void Seguir(bool trocar)
+    {
+        if (palco == null || rootVisualElement.childCount == 0) return;
+        GameObject g = Selection.activeGameObject, falta = null;
+        if (g != null && !EditorUtility.IsPersistent(g) && UnityEditor.SceneManagement.PrefabStageUtility.GetPrefabStage(g) == null)
+        {
+            VRCAvatarDescriptor av = g.GetComponentInParent<VRCAvatarDescriptor>(true);
+            if (av == null) falta = SemDescriptor(g.GetComponentsInParent<Animator>(true));
+            else if (av != Avatar && (trocar || av.gameObject == semDescriptor) && Sugerir(av) != null) { semDescriptor = null; Ir(av); return; }
+        }
+        if (vazio != null)
+        {
+            // a janela estava vazia e agora ha o que mostrar
+            VRCAvatarDescriptor achado = smr == null ? Avatares().FirstOrDefault(x => Sugerir(x) != null) : null;
+            if (achado != null) { semDescriptor = falta; Ir(achado); return; }
+            if (Avatar != null && smr.sharedMesh != null) { semDescriptor = falta; refazer = true; Carregar(); Montar(); palco.Enquadrar(0, false); return; }
+        }
+        if (falta == semDescriptor) return;
+        semDescriptor = falta;
+        Montar();
+    }
+
+    static GameObject SemDescriptor(IEnumerable<Animator> todos)
+    {
+        Animator a = todos.LastOrDefault(x => x.avatar != null && x.avatar.isHuman && x.GetComponentInParent<VRCAvatarDescriptor>(true) == null && x.GetComponentInChildren<SkinnedMeshRenderer>(true) != null);
+        return a != null ? a.gameObject : null;
+    }
+
+    VisualElement Falta(GameObject g)
+    {
+        return Caixa("ch-falta", Texto(g.name + " não tem o componente VRC Avatar Descriptor. Sem ele, o avatar não recebe a chuva nem pode ser enviado ao VRChat.", "ch-aviso"),
+            Botao("Adicionar e usar este avatar", null, () => Tentar(() => Adicionar(g)), "ch-azul ch-fim"));
+    }
+
+    void Adicionar(GameObject g)
+    {
+        if (g == null) return;
+        VRCAvatarDescriptor d = g.GetComponent<VRCAvatarDescriptor>();
+        if (d == null)
+        {
+            d = Undo.AddComponent<VRCAvatarDescriptor>(g);
+            // ponto de vista entre os olhos; sem ossos de olho, um pouco acima do osso da cabeca
+            var an = g.GetComponent<Animator>();
+            Transform e = an.GetBoneTransform(HumanBodyBones.LeftEye), o = an.GetBoneTransform(HumanBodyBones.RightEye), h = an.GetBoneTransform(HumanBodyBones.Head);
+            if (e != null && o != null) d.ViewPosition = g.transform.InverseTransformPoint((e.position + o.position) / 2);
+            else if (h != null) d.ViewPosition = g.transform.InverseTransformPoint(h.position) * 1.05f;
+        }
+        semDescriptor = null;
+        Selection.activeGameObject = g; // o Inspector do SDK completa o componente
+        if (Avatar != d) Ir(d);
     }
 
     static SkinnedMeshRenderer Sugerir(VRCAvatarDescriptor av)
@@ -219,13 +299,16 @@ public class ChuvaJanela : EditorWindow
         foreach (RenderTexture r in minis) DestroyImmediate(r);
         minis.Clear();
         if (rascunho != null) DestroyImmediate(rascunho);
+        foreach (Guardado g in guardados) if (g.rascunho != null) DestroyImmediate(g.rascunho);
+        guardados.Clear();
     }
 
-    void OnBecameVisible() { visivel = true; }
+    void OnSelectionChange() { if (visivel) Seguir(true); else seguir = true; }
+    void OnBecameVisible() { visivel = true; if (seguir) { seguir = false; Seguir(true); } }
     void OnBecameInvisible() { visivel = false; }
-    void OnFocus() { refazer = true; }
-    void Mudou() { refazer = true; }
-    void Desfez() { refazer = true; if (rootVisualElement.childCount > 0) Montar(); }
+    void OnFocus() { refazer = true; Seguir(false); }
+    void Mudou() { refazer = true; Seguir(false); }
+    void Desfez() { refazer = true; if (rootVisualElement.childCount > 0) { Montar(); Seguir(false); } }
     void Play(PlayModeStateChange e) { refazer = true; if (rootVisualElement.childCount > 0) Montar(); }
 
     void CreateGUI()
@@ -235,10 +318,11 @@ public class ChuvaJanela : EditorWindow
         {
             VRCAvatarDescriptor av = Selection.activeGameObject != null ? Selection.activeGameObject.GetComponentInParent<VRCAvatarDescriptor>(true) : null;
             if (av == null) av = Avatares().FirstOrDefault();
-            if (av != null) { Trocar(Sugerir(av)); return; }
+            if (av != null) { Trocar(Sugerir(av)); Seguir(false); return; }
         }
         Montar();
         if (Avatar != null) { Carregar(); palco.Enquadrar(0, false); refazer = false; }
+        Seguir(false);
     }
 
     void Andar()
@@ -363,13 +447,15 @@ public class ChuvaJanela : EditorWindow
         raiz.Add(imagem);
         if (Avatar == null || smr.sharedMesh == null)
         {
-            vazio = Caixa("ch-vazio", Texto("Coloque um avatar do VRChat na cena para comecar."), Botao("Procurar de novo", null, () => { VRCAvatarDescriptor a = Avatares().FirstOrDefault(); if (a != null) Trocar(Sugerir(a)); }));
+            GameObject falta = semDescriptor != null ? semDescriptor : SemDescriptor(UnityEngine.Object.FindObjectsByType<Animator>(FindObjectsInactive.Exclude, FindObjectsSortMode.InstanceID));
+            vazio = falta != null ? Caixa("ch-vazio", Falta(falta)) : Caixa("ch-vazio", Texto("Coloque um avatar do VRChat na cena para comecar."), Botao("Procurar de novo", null, () => { VRCAvatarDescriptor a = Avatares().FirstOrDefault(); if (a != null) Trocar(Sugerir(a)); }));
             vazio.style.right = 0;
             raiz.Add(vazio);
             imagem = null;
             return;
         }
         Camera(imagem);
+        if (semDescriptor != null) { VisualElement f = Falta(semDescriptor); f.AddToClassList("ch-solto"); raiz.Add(f); }
 
         btSeco = Botao("Seco", null, () => { molhado = false; Vista(); });
         btMolhado = Botao("Molhado", null, () => { molhado = true; Vista(); });
@@ -659,7 +745,7 @@ public class ChuvaJanela : EditorWindow
         foreach (VRCAvatarDescriptor a in outros)
         {
             VRCAvatarDescriptor k = a;
-            var b = new Button(() => Trocar(Sugerir(k)));
+            var b = new Button(() => Ir(k));
             b.RemoveFromClassList("unity-button");
             b.AddToClassList("ch-item"); b.AddToClassList("ch-baixo");
             b.Add(new ChuvaIcone("corpo") { style = { marginRight = 8 } });

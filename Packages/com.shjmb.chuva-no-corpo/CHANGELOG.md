@@ -1,5 +1,9 @@
 # Mudanças
 
+## 1.1.1
+- A janela acompanha o avatar que você seleciona na Hierarchy. O que já estava escolhido em cada um continua lá quando você volta.
+- Quando o avatar selecionado não tem o VRC Avatar Descriptor, a janela avisa e oferece um botão para adicionar.
+
 ## 1.1.0
 - A chuva não altera mais o avatar: a malha e os materiais dele ficam intactos na cena, e a chuva entra sozinha no Play e no upload.
 - A configuração fica no objeto "Chuva no Corpo", dentro do avatar. Para tirar tudo, inclusive o menu, basta apagar esse objeto.

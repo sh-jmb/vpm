@@ -149,6 +149,7 @@
 .ch-cabeca:focus { color: var(--ch-foco); }
 .ch-cabeca > .ch-icone { margin-right: 5px; }
 .ch-secao { margin-bottom: 7px; }
+.ch-falta { left: 8px; top: 8px; width: 300px; }
 .ch-vazio { position: absolute; left: 0; right: 272px; top: 40%; align-items: center; }
 .ch-vazio > Label { font-size: 14px; white-space: normal; -unity-text-align: middle-center; max-width: 340px; margin-bottom: 10px; }
 .ch-seletor { margin: 0 0 5px 0; justify-content: flex-start; }
