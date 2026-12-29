@@ -112,7 +112,7 @@ Shader "Joseph/Chuva no Corpo"
                 float3 poros; float2 filme;
                 float run=1.0-smoothstep(.55,.9,abs(_ChuvaGravidade>.5?N.y:normalize(i.restN).y));
                 float tipo=round(i.face.w);
-                float4 r=ch_rain(rest,normalize(i.face.xyz),i.wpos,i.queda,run,(_ChuvaRelogio.x>.5?_ChuvaRelogio.y:_Time.y)*_ChuvaVelocidade,_ChuvaParadas*m,_ChuvaEscorrendo*m,px,tipo,poros,filme);
+                float4 r=ch_rain(rest,normalize(i.face.xyz),i.queda,run,(_ChuvaRelogio.x>.5?_ChuvaRelogio.y:_Time.y)*_ChuvaVelocidade,_ChuvaParadas*m,_ChuvaEscorrendo*m,px,tipo,poros,filme);
                 float3 g=ch_surfgrad(r.xyz*_ChuvaRelevo,i.wpos,rest,N);
                 float3 gp=ch_surfgrad(poros*_ChuvaPoros*(1.0-.6*filme.y),i.wpos,rest,N);
                 float3 n=normalize(N-g-gp*.12), np=normalize(N-gp);

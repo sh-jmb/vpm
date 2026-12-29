@@ -6,7 +6,7 @@
 - Janela nova: o avatar com a chuva em tempo real, seis estilos prontos, seus próprios estilos e todos os ajustes num lugar só. A câmera usa os mesmos controles da aba Scene.
 - Escolha das peças: passe o mouse para destacar cada uma em rosa no modelo e clique para molhar. Dá para escolher várias e aplicar todas de uma vez.
 - Tema claro e tema escuro em rosa, com um botão no canto das abas. A escolha fica salva no computador.
-- As gotas não esticam mais em cabelo, pelo e rosto com sombreado modificado. Onde a própria malha está muito deformada, a gota some em vez de sair torta.
+- As gotas não esticam mais nem saem cortadas, em nenhum formato de rosto, cabelo ou corpo. As que escorrem encolhem até sumir quando o corpo muda de direção.
 - Cada parte pode ser pele, cabelo ou roupa: na pele a água forma gotas e escorre; no cabelo as gotas são pequenas e as mechas ficam molhadas; na roupa o tecido absorve e escurece. O tipo é sugerido pelo nome e pode ser trocado na janela.
 - O menu do jogo aparece na janela como no VRChat: clique e gire os controles para ver o efeito no modelo. Dá para trocar os ícones e os nomes, escolher quais controles entram e se a chuva já começa ligada.
 - Com várias malhas, cada controle do menu respeita os ajustes de cada uma.
