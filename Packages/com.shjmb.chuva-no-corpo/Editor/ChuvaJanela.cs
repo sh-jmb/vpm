@@ -926,12 +926,28 @@ public class ChuvaJanela : EditorWindow
         Barra("Escurecer a pele", "_ChuvaPele", "%");
         Barra("Brilho da pele molhada", "_ChuvaPelicula", "");
         Barra("Poros", "_ChuvaPoros", "");
+        foreach (string p in new[] { "_ChuvaPeloTamanho", "_ChuvaPeloAltura" })
+        {
+            // so para quem tem pelo
+            int min = p == "_ChuvaPeloAltura" ? ChuvaPelo.VOLUME : ChuvaPelo.PELUGEM;
+            Barra(min == ChuvaPelo.VOLUME ? "Altura do pelo" : "Tamanho das mechas", p, "x");
+            VisualElement b = conteudo[conteudo.childCount - 1];
+            sincronizar.Add(() => b.style.display = TemPelo(min) ? DisplayStyle.Flex : DisplayStyle.None);
+        }
         var cor = new ColorField { showAlpha = false };
         cor.style.width = 76; cor.style.marginRight = 0;
         cor.RegisterValueChangedCallback(e => Mexer("Luz dentro da gota", m => m.SetColor("_ChuvaCorInterna", e.newValue)));
         sincronizar.Add(() => cor.SetValueWithoutNotify(Mat.GetColor("_ChuvaCorInterna")));
         conteudo.Add(Caixa("ch-linha", Texto("Luz dentro da gota", "ch-x"), cor));
     }
+
+    bool TemPelo(int min) { return Tipos.Any(t => t >= min) || (juntas && (Todas.Any(c => ChuvaMalha.Tipos(c.malha, c.partes, c.tipos).Any(t => t >= min)) || AAplicar().Any(m => ChuvaMalha.Tipos(m.malha, m.partes, m.tipos).Any(t => t >= min)))); }
+
+    static readonly string[] DICAS =
+    {
+        "Gotas paradas e escorrendo, com poros", "Para cabelo: gotas pequenas e rapidas, e mechas molhadas", "O tecido absorve: manchas escuras, quase sem gotas",
+        "Pele com pelo curtinho: pelos finos deitados e muitas gotinhas presas", "Pelo molhado que junta em mechas", "Mechas levantadas da pele. E o mais pesado: use so onde aparece"
+    };
 
     void Onde()
     {
@@ -950,22 +966,22 @@ public class ChuvaJanela : EditorWindow
             b.Add(Caixa("ch-marca", new ChuvaIcone("ok")));
             b.Add(Texto(i < ms.Length && ms[i] != null ? ms[i].name : "(vazio)", "ch-nome"));
             b.Add(Texto((mesh.GetIndexCount(i) / 3).ToString("N0") + " tri", "ch-fraco"));
-            VisualElement como = Caixa("ch-linha");
-            como.AddToClassList("ch-tipos");
+            VisualElement como = Caixa("ch-tipos"), linha = null;
             for (int j = 0; j < ChuvaMalha.TIPOS.Length; j++)
             {
                 int t = j;
+                if (j % 3 == 0) como.Add(linha = Caixa("ch-linha"));
                 Button x = Botao(ChuvaMalha.TIPOS[j], null, () => MudarTipo(k, t));
-                x.tooltip = new[] { "Gotas paradas e escorrendo, com poros", "Para cabelo e pelo: gotas pequenas e rapidas, e mechas molhadas", "O tecido absorve: manchas escuras, quase sem gotas" }[j];
+                x.tooltip = DICAS[j];
+                if (j % 3 == 2) x.AddToClassList("ch-fim");
                 sincronizar.Add(() => { int i2 = Array.IndexOf(Partes, k); x.EnableInClassList("ch-on", i2 >= 0 && Tipos[i2] == t); });
-                como.Add(x);
+                linha.Add(x);
             }
-            como[como.childCount - 1].AddToClassList("ch-fim");
             sincronizar.Add(() => { bool s = Partes.Contains(k); b.EnableInClassList("ch-sel", s); como.style.display = s ? DisplayStyle.Flex : DisplayStyle.None; });
             conteudo.Add(b);
             conteudo.Add(como);
         }
-        sincronizar.Add(() => total.text = Partes.Where(i => i < mesh.subMeshCount).Sum(i => (long)mesh.GetIndexCount(i) / 3).ToString("N0") + " triangulos a mais no avatar");
+        sincronizar.Add(() => total.text = Partes.Concat(ChuvaMalha.Volumes(smr, Partes, Tipos)).Where(i => i < mesh.subMeshCount).Sum(i => (long)mesh.GetIndexCount(i) / 3).ToString("N0") + " triangulos a mais no avatar");
         conteudo.Add(total);
         conteudo.Add(Texto("Mascara", "ch-titulo"));
         var campo = new ObjectField { objectType = typeof(Texture2D), allowSceneObjects = false };

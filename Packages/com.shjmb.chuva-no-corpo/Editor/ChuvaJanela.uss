@@ -97,8 +97,9 @@
 .ch-item { flex-direction: row; align-items: center; background-color: var(--ch-item); border-radius: 7px; border-width: 0; padding: 5px 8px; margin: 0 0 4px 0; color: var(--ch-texto); -unity-text-align: middle-left; }
 .ch-item:hover { background-color: var(--ch-item-sobre); }
 .ch-item:focus { border-width: 1px; border-color: var(--ch-foco); }
-.ch-tipos { margin: 0 0 7px 0; }
-.ch-tipos > .ch-bt { flex-grow: 1; flex-basis: 0; height: 22px; font-size: 10px; }
+.ch-tipos { margin: 0 0 4px 0; }
+.ch-tipos > .ch-linha { margin-bottom: 4px; }
+.ch-tipos .ch-bt { flex-grow: 1; flex-basis: 0; height: 22px; font-size: 10px; }
 .ch-nome { flex-grow: 1; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; }
 .ch-marca { width: 15px; height: 15px; border-radius: 5px; color: var(--ch-ligado-texto); background-color: var(--ch-trilho); align-items: center; justify-content: center; margin-right: 7px; flex-shrink: 0; }
 .ch-marca > .ch-icone { width: 11px; height: 11px; display: none; }

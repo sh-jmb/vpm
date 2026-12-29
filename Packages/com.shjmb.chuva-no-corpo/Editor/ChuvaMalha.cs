@@ -27,9 +27,16 @@ public static class ChuvaMalha
         return null;
     }
 
-    public static readonly string[] TIPOS = { "Pele", "Cabelo", "Roupa" };
-    static readonly string[] CABELO = { "hair", "cabelo", "bang", "bangs", "fringe", "ponytail", "ahoge", "fur", "underfur", "neckfur", "pelo", "fluff", "tail", "cauda", "rabo", "mane", "ear", "ears", "orelha", "orelhas" };
+    public static readonly string[] TIPOS = { "Pele", "Cabelo", "Roupa", "Pelugem", "Mechas", "Volume" };
+    static readonly string[] PELO = { "fur", "underfur", "neckfur", "pelo", "pelugem", "fluff" };
+    static readonly string[] CABELO = { "hair", "cabelo", "bang", "bangs", "fringe", "ponytail", "ahoge", "tail", "cauda", "rabo", "mane", "ear", "ears", "orelha", "orelhas" };
     static readonly string[] ROUPA = { "cloth", "clothes", "clothing", "outfit", "roupa", "shirt", "tshirt", "top", "pants", "shorts", "jeans", "skirt", "saia", "dress", "vestido", "jacket", "coat", "casaco", "hoodie", "sweater", "sock", "socks", "meia", "stocking", "stockings", "thighhighs", "shoe", "shoes", "boots", "sapato", "glove", "gloves", "luva", "bra", "panties", "underwear", "bikini", "sleeve", "sleeves", "scarf", "hat", "calca", "camisa", "camiseta", "blusa" };
+
+    // "b_HairFront.001" vira b, hair, front
+    public static string[] Palavras(string nome)
+    {
+        return System.Text.RegularExpressions.Regex.Replace(nome.Replace("T-shirt", "tshirt").Replace("Tshirt", "tshirt").Replace("TShirt", "tshirt"), "([a-z])([A-Z])", "$1 $2").ToLowerInvariant().Split(" _-.0123456789()[]".ToCharArray());
+    }
 
     // adivinha pelo nome do material e da malha. A pessoa pode trocar na janela
     public static int Sugerir(SkinnedMeshRenderer smr, int parte)
@@ -40,10 +47,10 @@ public static class ChuvaMalha
         if (smr.sharedMesh != null && smr.sharedMesh.subMeshCount == 1) nomes.Reverse();
         foreach (string nome in nomes)
         {
-            // "b_HairFront.001" vira b, hair, front
-            string[] p = System.Text.RegularExpressions.Regex.Replace(nome.Replace("T-shirt", "tshirt").Replace("Tshirt", "tshirt").Replace("TShirt", "tshirt"), "([a-z])([A-Z])", "$1 $2").ToLowerInvariant().Split(" _-.0123456789()[]".ToCharArray());
+            string[] p = Palavras(nome);
             if (p.Any(x => x == "skin" || x == "body" || x == "face" || x == "pele" || x == "corpo" || x == "rosto")) return 0;
             if (p.Any(x => ROUPA.Contains(x))) return 2;
+            if (p.Any(x => PELO.Contains(x))) return ChuvaPelo.MECHAS;
             if (p.Any(x => CABELO.Contains(x))) return 1;
         }
         return 0;
@@ -55,7 +62,15 @@ public static class ChuvaMalha
         return (partes ?? new int[0]).Select((p, i) => tipos != null && tipos.Length == partes.Length && tipos[i] >= 0 && tipos[i] < TIPOS.Length ? tipos[i] : Sugerir(smr, p)).ToArray();
     }
 
+    // as partes que tem pelo com volume, em ordem: cada uma ganha um submesh e um material a mais
+    public static int[] Volumes(SkinnedMeshRenderer smr, int[] partes, int[] tipos)
+    {
+        int[] ts = Tipos(smr, partes, tipos);
+        return (partes ?? new int[0]).Where((p, i) => ts[i] == ChuvaPelo.VOLUME).Distinct().OrderBy(x => x).ToArray();
+    }
+
     // soCamada = so a camada de agua, para a previa. Senao, a malha inteira mais a camada.
+    // Depois da camada vem um submesh para cada parte de Volumes()
     public static Mesh Criar(SkinnedMeshRenderer smr, int[] partes, bool soCamada, int[] tipos = null)
     {
         string erro = Problema(smr, partes, !soCamada);
@@ -67,8 +82,10 @@ public static class ChuvaMalha
             m.name = orig.name + "_Chuva";
             if (!m.HasVertexAttribute(VertexAttribute.Tangent)) m.RecalculateTangents();
             List<Vector3> pos, nor, tan;
-            Repouso(smr, m, out pos, out nor, out tan);
+            Animator an; Func<Transform, Vector3> onde;
+            Repouso(smr, m, out pos, out nor, out tan, out an, out onde);
             var idx = new List<int>();
+            var peludo = new List<int>();
             var tipo = new int[pos.Count];
             int[] ts = Tipos(smr, partes, tipos);
             foreach (int i in partes.Distinct().OrderBy(x => x))
@@ -77,14 +94,18 @@ public static class ChuvaMalha
                 int t = ts[Array.IndexOf(partes, i)];
                 foreach (int k in x) tipo[k] = t;
                 idx.AddRange(x);
+                if (t >= ChuvaPelo.PELUGEM) peludo.AddRange(x);
             }
             Vector2[] face = Faces(pos, nor, idx);
+            Vector4[] pelo = peludo.Count > 0 ? ChuvaPelo.Pentear(smr, an, pos, nor, peludo, onde) : null;
             m.SetUVs(5, tan.Select((v, i) => new Vector4(v.x, v.y, v.z, face[i].x)).ToList());
             m.SetUVs(6, pos.Select((v, i) => new Vector4(v.x, v.y, v.z, face[i].y)).ToList());
-            m.SetUVs(7, nor.Select((v, i) => new Vector4(v.x, v.y, v.z, 10 + tipo[i])).ToList());
+            m.SetUVs(7, nor.Select((v, i) => pelo != null && tipo[i] >= ChuvaPelo.PELUGEM ? ChuvaPelo.Guardar(v, tan[i], pelo[i], tipo[i]) : new Vector4(v.x, v.y, v.z, 10 + tipo[i])).ToList());
             int novo = soCamada ? 0 : orig.subMeshCount;
-            m.subMeshCount = novo + 1;
+            int[] volumes = Volumes(smr, partes, tipos);
+            m.subMeshCount = novo + 1 + volumes.Length;
             m.SetIndices(idx.ToArray(), MeshTopology.Triangles, novo, false);
+            for (int i = 0; i < volumes.Length; i++) m.SetIndices(orig.GetIndices(volumes[i], true), MeshTopology.Triangles, novo + 1 + i, false);
             m.bounds = orig.bounds;
             return m;
         }
@@ -126,10 +147,10 @@ public static class ChuvaMalha
     }
 
     // Le a malha com os bracos para baixo. Usa ossos temporarios, entao o avatar nao se mexe.
-    static void Repouso(SkinnedMeshRenderer smr, Mesh m, out List<Vector3> pos, out List<Vector3> nor, out List<Vector3> tan)
+    static void Repouso(SkinnedMeshRenderer smr, Mesh m, out List<Vector3> pos, out List<Vector3> nor, out List<Vector3> tan, out Animator an, out Func<Transform, Vector3> onde)
     {
         pos = new List<Vector3>(); nor = new List<Vector3>(); tan = new List<Vector3>();
-        Animator an = smr.GetComponentInParent<Animator>(true);
+        an = smr.GetComponentInParent<Animator>(true);
         Transform raiz = an != null ? an.transform : smr.transform.root;
         var bracos = new List<Giro>();
         if (an != null && an.isHuman)
@@ -137,6 +158,9 @@ public static class ChuvaMalha
             Braco(an, raiz, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, bracos);
             Braco(an, raiz, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, bracos);
         }
+        // o lugar de um osso com os bracos para baixo
+        Matrix4x4 volta = Matrix4x4.TRS(raiz.position, raiz.rotation, Vector3.one).inverse;
+        onde = t => { Vector3 p = t.position; Quaternion q = t.rotation; foreach (Giro g in bracos) g.Aplicar(t, ref p, ref q); return volta.MultiplyPoint3x4(p); };
         if (bracos.Count < 2) Debug.LogWarning("Chuva no Corpo: nao achei os bracos do avatar, usando a pose atual.", smr);
 
         var base0 = new GameObject("Chuva Repouso") { hideFlags = HideFlags.HideAndDontSave };
@@ -165,7 +189,7 @@ public static class ChuvaMalha
             for (int i = 0; i < m.blendShapeCount; i++) tmp.SetBlendShapeWeight(i, smr.GetBlendShapeWeight(i));
             tmp.BakeMesh(baked, true);
 
-            Matrix4x4 rot = Matrix4x4.TRS(raiz.position, raiz.rotation, Vector3.one).inverse * base0.transform.localToWorldMatrix;
+            Matrix4x4 rot = volta * base0.transform.localToWorldMatrix;
             Matrix4x4 rotN = rot.inverse.transpose;
             Vector3[] v = baked.vertices, n = baked.normals;
             Vector4[] tg = baked.tangents;

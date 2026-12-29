@@ -52,17 +52,21 @@ public class ChuvaBuild : IVRCSDKPreprocessAvatarCallback, IVRCSDKPostprocessAva
         if (c.material == null) throw new Exception("O material da chuva de '" + c.name + "' sumiu. Remova a chuva e coloque de novo.");
         SkinnedMeshRenderer smr = c.malha;
         Mesh m = ChuvaMalha.Criar(smr, c.partes, false, c.tipos);
+        Material[] volumes = ChuvaPelo.Materiais(smr, c.partes, c.tipos, c.material);
+        foreach (Material v in volumes) v.hideFlags = HideFlags.None;
         // no upload a malha precisa ser um arquivo, senao se perde quando o SDK salva o avatar
         if (!Application.isPlaying)
         {
             Directory.CreateDirectory(TEMP);
             AssetDatabase.Refresh();
             AssetDatabase.CreateAsset(m, AssetDatabase.GenerateUniqueAssetPath(TEMP + "/Chuva.asset"));
+            foreach (Material v in volumes) AssetDatabase.CreateAsset(v, AssetDatabase.GenerateUniqueAssetPath(TEMP + "/Chuva Pelo.mat"));
         }
         var pesos = new float[m.blendShapeCount];
         for (int i = 0; i < pesos.Length; i++) pesos[i] = smr.GetBlendShapeWeight(i);
         var mats = new List<Material>(smr.sharedMaterials);
         mats.Add(c.material);
+        mats.AddRange(volumes);
         smr.sharedMesh = m;
         smr.sharedMaterials = mats.ToArray();
         for (int i = 0; i < pesos.Length; i++) smr.SetBlendShapeWeight(i, pesos[i]);

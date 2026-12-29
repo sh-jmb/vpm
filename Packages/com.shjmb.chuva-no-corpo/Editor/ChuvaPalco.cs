@@ -15,7 +15,7 @@ public class ChuvaPalco : IDisposable
     readonly PreviewRenderUtility pru = new PreviewRenderUtility();
     readonly Texture2D fundo;
     readonly MaterialPropertyBlock bloco = new MaterialPropertyBlock();
-    class Camada { public Mesh malha; public Peca corpo; public Material mat; }
+    class Camada { public Mesh malha; public Peca corpo; public Material mat; public Material[] volumes; }
     readonly List<Camada> camadas = new List<Camada>();
     Bounds limites; Vector3 cabeca; float altura = 1.6f;
     public float giro = 20, inclina = 4, tempo;
@@ -58,7 +58,7 @@ public class ChuvaPalco : IDisposable
 
     void Secar()
     {
-        foreach (Camada c in camadas) UnityEngine.Object.DestroyImmediate(c.malha);
+        foreach (Camada c in camadas) { UnityEngine.Object.DestroyImmediate(c.malha); foreach (Material m in c.volumes) UnityEngine.Object.DestroyImmediate(m); }
         camadas.Clear();
     }
 
@@ -106,10 +106,11 @@ public class ChuvaPalco : IDisposable
             if (agua.tangents.Length == 0 && camada.tangents.Length > 0) agua.RecalculateTangents();
             var uv = new List<Vector4>();
             for (int i = 5; i <= 7; i++) { camada.GetUVs(i, uv); agua.SetUVs(i, uv); }
-            int[] idx = camada.GetIndices(0);
             agua.subMeshCount = 1;
-            agua.SetIndices(idx, MeshTopology.Triangles, 0);
-            camadas.Add(new Camada { malha = agua, corpo = corpo, mat = mat });
+            agua.SetIndices(camada.GetIndices(0), MeshTopology.Triangles, 0);
+            agua.subMeshCount = camada.subMeshCount;
+            for (int i = 1; i < camada.subMeshCount; i++) agua.SetIndices(camada.GetIndices(i), MeshTopology.Triangles, i);
+            camadas.Add(new Camada { malha = agua, corpo = corpo, mat = mat, volumes = ChuvaPelo.Materiais(smr, partes, tipos, mat) });
         }
         catch (Exception e) { Erro = e.Message; if (agua != null) UnityEngine.Object.DestroyImmediate(agua); }
         finally { if (camada != null) UnityEngine.Object.DestroyImmediate(camada); }
@@ -341,6 +342,7 @@ public class ChuvaPalco : IDisposable
                 if (m == null) continue;
                 if (trocar == null && Simulador != null) Simular(m);
                 pru.DrawMesh(c.malha, c.corpo.onde, m, 0, bloco);
+                for (int i = 0; i < c.volumes.Length; i++) { ChuvaPelo.Copiar(m, c.volumes[i]); pru.DrawMesh(c.malha, c.corpo.onde, c.volumes[i], i + 1, bloco); }
             }
             if (trocar == null) Realcar();
             pru.Render(false, false);

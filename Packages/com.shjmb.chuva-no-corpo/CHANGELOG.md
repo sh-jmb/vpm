@@ -1,5 +1,12 @@
 # Mudanças
 
+## 1.2.0
+- Três tipos novos para avatares com pelo, em `Onde molha`: **Pelugem** (pele com pelo curtinho e muitas gotinhas presas), **Mechas** (o pelo junta em pontas molhadas) e **Volume** (as mesmas mechas levantadas da pele, saindo do contorno do corpo).
+- O pelo segue o sentido do corpo: desce pelos braços e pernas, sai do focinho para trás no rosto e vai da base à ponta nas orelhas e na cauda. Olhos, dentes e garras continuam molhando como pele.
+- Ajustes novos em `Pele molhada`: tamanho das mechas e altura do pelo.
+- Volume é o tipo mais pesado e soma um material por parte. Ele some aos poucos entre 3 e 4 metros, e dali em diante fica só a camada lisa.
+- Peças com nome de pelo (fur, fluff, pelo) agora vêm sugeridas como Mechas. O que já estava aplicado não muda.
+
 ## 1.1.1
 - A janela acompanha o avatar que você seleciona na Hierarchy. O que já estava escolhido em cada um continua lá quando você volta.
 - Quando o avatar selecionado não tem o VRC Avatar Descriptor, a janela avisa e oferece um botão para adicionar.

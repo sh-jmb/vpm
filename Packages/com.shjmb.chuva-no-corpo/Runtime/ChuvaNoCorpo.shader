@@ -13,6 +13,8 @@ Shader "Joseph/Chuva no Corpo"
         _ChuvaPele ("Pele molhada (escurece)", Range(0,0.6)) = 0.14
         _ChuvaPelicula ("Brilho da pele molhada", Range(0,3)) = 1
         _ChuvaPoros ("Poros da pele", Range(0,2)) = 1
+        _ChuvaPeloTamanho ("Tamanho das mechas de pelo", Range(0.4,2.5)) = 1
+        _ChuvaPeloAltura ("Altura do pelo com volume", Range(0.2,3)) = 1
         _ChuvaCorInterna ("Luz dentro da gota", Color) = (1,0.82,0.72,1)
         _ChuvaMascara ("Mascara (branco = molha)", 2D) = "white" {}
         [NoScaleOffset] _ChuvaTexGotas ("Textura: gotas paradas", 2D) = "black" {}
@@ -45,16 +47,17 @@ Shader "Joseph/Chuva no Corpo"
             #define CH_TEX(s,uv,dx,dy) tex2Dgrad(s,uv,dx,dy)
             #define CH_BRANCH [branch]
             #include "ChuvaCore.cginc"
+            #include "ChuvaPelo.cginc"
 
             sampler2D _ChuvaMascara; float4 _ChuvaMascara_ST; float4 _ChuvaCorInterna;
             float _ChuvaForca,_ChuvaParadas,_ChuvaEscorrendo,_ChuvaVelocidade,_ChuvaTamanho,_ChuvaRelevo;
-            float _ChuvaBrilho,_ChuvaPele,_ChuvaPelicula,_ChuvaPoros,_ChuvaUsarUV,_ChuvaEscalaUV,_ChuvaGravidade;
+            float _ChuvaBrilho,_ChuvaPele,_ChuvaPelicula,_ChuvaPoros,_ChuvaUsarUV,_ChuvaEscalaUV,_ChuvaGravidade,_ChuvaPeloTamanho;
             float4 _ChuvaRelogio; // so a janela do editor usa: x = ligado, y = segundos
 
             struct appdata
             {
                 float4 vertex:POSITION; float3 normal:NORMAL; float4 tangent:TANGENT; float2 uv:TEXCOORD0; float4 restT:TEXCOORD5;
-                float4 rest:TEXCOORD6; float4 restN:TEXCOORD7; // w: para onde a face aponta (2) e o tipo + 10
+                float4 rest:TEXCOORD6; float4 restN:TEXCOORD7; // w: para onde a face aponta (2) e o tipo + 10 (com o sentido do pelo)
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
             struct v2f
@@ -64,6 +67,7 @@ Shader "Joseph/Chuva no Corpo"
                 UNITY_FOG_COORDS(5)
                 float3 queda:TEXCOORD6;
                 float4 face:TEXCOORD7; // xyz = para onde a face aponta, w = tipo
+                float4 gr:TEXCOORD8; float3 gw:TEXCOORD9; // sentido do pelo no repouso (w = quanto) e no mundo
                 UNITY_VERTEX_OUTPUT_STEREO
             };
             v2f vert(appdata v)
@@ -81,10 +85,8 @@ Shader "Joseph/Chuva no Corpo"
                 o.face=float4(o.restN,0);
                 if(v.restN.w>5.0) // malhas feitas antes da 1.1 nao tem isto
                 {
-                    o.face.w=v.restN.w-10.0;
-                    float2 e=float2(v.restT.w,v.rest.w); float3 q=float3(e,1.0-abs(e.x)-abs(e.y));
-                    if(q.z<0.0) q.xy=(1.0-abs(e.yx))*float2(e.x<0.0?-1.0:1.0,e.y<0.0?-1.0:1.0);
-                    if(_ChuvaUsarUV<.5) o.face.xyz=normalize(q);
+                    ch_pelo_vert(v.restN,v.restT.xyz,o.n,UnityObjectToWorldDir(v.tangent.xyz),o.face.w,o.gr,o.gw);
+                    if(_ChuvaUsarUV<.5) o.face.xyz=ch_face(float2(v.restT.w,v.rest.w)); else o.gr.w=0.0;
                 }
                 // compara a pele na pose atual com a pose de repouso e leva a gravidade para la
                 float3 rT=_ChuvaUsarUV>.5?float3(1,0,0):v.restT.xyz;
@@ -109,13 +111,11 @@ Shader "Joseph/Chuva no Corpo"
                 float3 N=normalize(i.n), V=normalize(_WorldSpaceCameraPos-i.wpos);
                 float3 rest=i.rest/_ChuvaTamanho;
                 float px=max(length(ddx(rest)),length(ddy(rest)));
-                float3 poros; float2 filme;
                 float run=1.0-smoothstep(.55,.9,abs(_ChuvaGravidade>.5?N.y:normalize(i.restN).y));
-                float tipo=round(i.face.w);
-                float4 r=ch_rain(rest,normalize(i.face.xyz),i.queda,run,(_ChuvaRelogio.x>.5?_ChuvaRelogio.y:_Time.y)*_ChuvaVelocidade,_ChuvaParadas*m,_ChuvaEscorrendo*m,px,tipo,poros,filme);
-                float3 g=ch_surfgrad(r.xyz*_ChuvaRelevo,i.wpos,rest,N);
-                float3 gp=ch_surfgrad(poros*_ChuvaPoros*(1.0-.6*filme.y),i.wpos,rest,N);
-                float3 n=normalize(N-g-gp*.12), np=normalize(N-gp);
+                float tipo=round(i.face.w),pelo=0.0;
+                if(tipo>2.5) pelo=saturate(i.gr.w*1.6-.1);
+                float relogio=(_ChuvaRelogio.x>.5?_ChuvaRelogio.y:_Time.y)*_ChuvaVelocidade;
+                float pxr=max(length(ddx(i.rest)),length(ddy(i.rest)));
 
                 // luz: direcional da cena, ou a direcao principal das light probes
                 float3 shDir=unity_SHAr.xyz+unity_SHAg.xyz+unity_SHAb.xyz;
@@ -124,11 +124,25 @@ Shader "Joseph/Chuva no Corpo"
                 float3 L=temLuz?normalize(_WorldSpaceLightPos0.xyz+float3(0,1e-4,0)):normalize(shDir+float3(0,1e-3,0));
                 float3 LC=temLuz?min(_LightColor0.rgb,2):amb;
 
+                float4 total=float4(0,0,0,0);
+                [branch] if(pelo>.004)
+                    total=ch_pelo(i.rest,normalize(i.face.xyz),i.gr,N,i.gw,V,L,LC,amb,relogio,tipo,_ChuvaPeloTamanho,pxr,_ChuvaParadas*m,min(_ChuvaPele*3.0,.7),_ChuvaPelicula,_ChuvaBrilho)*m;
+                // o resto (olhos, garras, focinho) molha como pele
+                [branch] if(pelo<.996)
+                {
+                float3 poros; float2 filme; float tp=tipo>2.5?0.0:tipo;
+                float4 r=ch_rain(rest,normalize(i.face.xyz),i.queda,run,relogio,_ChuvaParadas*m,_ChuvaEscorrendo*m,px,tp,poros,filme);
+                float3 g=ch_surfgrad(r.xyz*_ChuvaRelevo,i.wpos,rest,N);
+                float3 gp=ch_surfgrad(poros*_ChuvaPoros*(1.0-.6*filme.y),i.wpos,rest,N);
+                float3 n=normalize(N-g-gp*.12), np=normalize(N-gp);
+
                 // reflexo do mundo so onde ha gota; a pelicula usa a luz ambiente
                 float3 envG=amb;
                 [branch] if(r.w>.01) envG=DecodeHDR(UNITY_SAMPLE_TEXCUBE_LOD(unity_SpecCube0,reflect(-V,n),1),unity_SpecCube0_HDR);
-                float4 res=ch_shade(N,V,L,LC,amb,envG,amb,n,np,g,r.w*saturate(m*4.0),filme,px,m,_ChuvaPele,_ChuvaPelicula,_ChuvaBrilho,_ChuvaCorInterna.rgb,tipo);
-                float3 cor=res.rgb; float a=res.a;
+                float4 res=ch_shade(N,V,L,LC,amb,envG,amb,n,np,g,r.w*saturate(m*4.0),filme,px,m,_ChuvaPele,_ChuvaPelicula,_ChuvaBrilho,_ChuvaCorInterna.rgb,tp);
+                total=pelo>.004?lerp(res,total,pelo):res;
+                }
+                float3 cor=total.rgb; float a=total.a;
                 UNITY_APPLY_FOG_COLOR(i.fogCoord,cor,float4(0,0,0,0));
                 return float4(cor,a);
             }
