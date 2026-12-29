@@ -49,11 +49,12 @@ Shader "Joseph/Chuva no Corpo"
             sampler2D _ChuvaMascara; float4 _ChuvaMascara_ST; float4 _ChuvaCorInterna;
             float _ChuvaForca,_ChuvaParadas,_ChuvaEscorrendo,_ChuvaVelocidade,_ChuvaTamanho,_ChuvaRelevo;
             float _ChuvaBrilho,_ChuvaPele,_ChuvaPelicula,_ChuvaPoros,_ChuvaUsarUV,_ChuvaEscalaUV,_ChuvaGravidade;
+            float4 _ChuvaRelogio; // so a janela do editor usa: x = ligado, y = segundos
 
             struct appdata
             {
-                float4 vertex:POSITION; float3 normal:NORMAL; float4 tangent:TANGENT; float2 uv:TEXCOORD0; float3 restT:TEXCOORD5;
-                float3 rest:TEXCOORD6; float3 restN:TEXCOORD7;
+                float4 vertex:POSITION; float3 normal:NORMAL; float4 tangent:TANGENT; float2 uv:TEXCOORD0; float4 restT:TEXCOORD5;
+                float4 rest:TEXCOORD6; float4 restN:TEXCOORD7; // w: para onde a face aponta (2) e o tipo + 10
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
             struct v2f
@@ -62,6 +63,7 @@ Shader "Joseph/Chuva no Corpo"
                 float3 rest:TEXCOORD3; float3 restN:TEXCOORD4;
                 UNITY_FOG_COORDS(5)
                 float3 queda:TEXCOORD6;
+                float4 face:TEXCOORD7; // xyz = para onde a face aponta, w = tipo
                 UNITY_VERTEX_OUTPUT_STEREO
             };
             v2f vert(appdata v)
@@ -74,10 +76,18 @@ Shader "Joseph/Chuva no Corpo"
                 o.wpos=mul(unity_ObjectToWorld,v.vertex).xyz;
                 o.n=UnityObjectToWorldNormal(v.normal);
                 o.uv=v.uv;
-                o.rest=_ChuvaUsarUV>.5?float3(v.uv*_ChuvaEscalaUV,0):v.rest;
-                o.restN=_ChuvaUsarUV>.5?float3(0,0,1):v.restN;
+                o.rest=_ChuvaUsarUV>.5?float3(v.uv*_ChuvaEscalaUV,0):v.rest.xyz;
+                o.restN=_ChuvaUsarUV>.5?float3(0,0,1):v.restN.xyz;
+                o.face=float4(o.restN,0);
+                if(v.restN.w>5.0) // malhas feitas antes da 1.1 nao tem isto
+                {
+                    o.face.w=v.restN.w-10.0;
+                    float2 e=float2(v.restT.w,v.rest.w); float3 q=float3(e,1.0-abs(e.x)-abs(e.y));
+                    if(q.z<0.0) q.xy=(1.0-abs(e.yx))*float2(e.x<0.0?-1.0:1.0,e.y<0.0?-1.0:1.0);
+                    if(_ChuvaUsarUV<.5) o.face.xyz=normalize(q);
+                }
                 // compara a pele na pose atual com a pose de repouso e leva a gravidade para la
-                float3 rT=_ChuvaUsarUV>.5?float3(1,0,0):v.restT;
+                float3 rT=_ChuvaUsarUV>.5?float3(1,0,0):v.restT.xyz;
                 o.queda=float3(0,-1,0);
                 if(_ChuvaGravidade>.5 && dot(rT,rT)>.1 && dot(v.tangent.xyz,v.tangent.xyz)>.1)
                 {
@@ -101,7 +111,8 @@ Shader "Joseph/Chuva no Corpo"
                 float px=max(length(ddx(rest)),length(ddy(rest)));
                 float3 poros; float2 filme;
                 float run=1.0-smoothstep(.55,.9,abs(_ChuvaGravidade>.5?N.y:normalize(i.restN).y));
-                float4 r=ch_rain(rest,normalize(i.restN),i.queda,run,_Time.y*_ChuvaVelocidade,_ChuvaParadas*m,_ChuvaEscorrendo*m,px,poros,filme);
+                float tipo=round(i.face.w);
+                float4 r=ch_rain(rest,normalize(i.face.xyz),i.wpos,i.queda,run,(_ChuvaRelogio.x>.5?_ChuvaRelogio.y:_Time.y)*_ChuvaVelocidade,_ChuvaParadas*m,_ChuvaEscorrendo*m,px,tipo,poros,filme);
                 float3 g=ch_surfgrad(r.xyz*_ChuvaRelevo,i.wpos,rest,N);
                 float3 gp=ch_surfgrad(poros*_ChuvaPoros*(1.0-.6*filme.y),i.wpos,rest,N);
                 float3 n=normalize(N-g-gp*.12), np=normalize(N-gp);
@@ -116,7 +127,7 @@ Shader "Joseph/Chuva no Corpo"
                 // reflexo do mundo so onde ha gota; a pelicula usa a luz ambiente
                 float3 envG=amb;
                 [branch] if(r.w>.01) envG=DecodeHDR(UNITY_SAMPLE_TEXCUBE_LOD(unity_SpecCube0,reflect(-V,n),1),unity_SpecCube0_HDR);
-                float4 res=ch_shade(N,V,L,LC,amb,envG,amb,n,np,g,r.w*saturate(m*4.0),filme,px,m,_ChuvaPele,_ChuvaPelicula,_ChuvaBrilho,_ChuvaCorInterna.rgb);
+                float4 res=ch_shade(N,V,L,LC,amb,envG,amb,n,np,g,r.w*saturate(m*4.0),filme,px,m,_ChuvaPele,_ChuvaPelicula,_ChuvaBrilho,_ChuvaCorInterna.rgb,tipo);
                 float3 cor=res.rgb; float a=res.a;
                 UNITY_APPLY_FOG_COLOR(i.fogCoord,cor,float4(0,0,0,0));
                 return float4(cor,a);

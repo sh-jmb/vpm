@@ -1,247 +1,160 @@
-// Prepara a malha do avatar para o shader "Joseph/Chuva no Corpo".
-// Cria uma COPIA da malha com: (1) a pose de repouso (bracos para baixo) gravada em UV6/UV7,
-// para as gotas descerem certo; (2) um submesh extra, que e a camada de agua.
+// Aplica, remove e converte a chuva. Ela fica num objeto a parte dentro do avatar,
+// sem trocar a malha nem os materiais dele.
 #if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
+using VRC.SDK3.Avatars.Components;
 
-public class ChuvaNoCorpoEditor : EditorWindow
+public static class ChuvaNoCorpoEditor
 {
     const string PASTA = "Assets/ChuvaNoCorpo/Gerado";
     const string SHADER = "Joseph/Chuva no Corpo";
-    SkinnedMeshRenderer smr;
-    bool[] usar = new bool[0];
-    Vector2 scroll;
-
-    [MenuItem("Tools/Chuva no Corpo")]
-    static void Abrir()
+    public const string OBJETO = "Chuva no Corpo";
+    public static ChuvaNoCorpo Achar(SkinnedMeshRenderer r)
     {
-        var w = GetWindow<ChuvaNoCorpoEditor>("Chuva no Corpo");
-        if (Selection.activeGameObject != null) w.smr = Selection.activeGameObject.GetComponent<SkinnedMeshRenderer>();
+        return r.transform.root.GetComponentsInChildren<ChuvaNoCorpo>(true).FirstOrDefault(c => c.malha == r);
     }
 
-    void OnGUI()
+    static void SairDoPlay()
     {
-        smr = (SkinnedMeshRenderer)EditorGUILayout.ObjectField("Malha do corpo", smr, typeof(SkinnedMeshRenderer), true);
-        if (smr == null || smr.sharedMesh == null)
-        {
-            EditorGUILayout.HelpBox("Arraste aqui o objeto do corpo (o que tem Skinned Mesh Renderer).", MessageType.Info);
-            return;
-        }
-        if (Aplicada(smr))
-        {
-            if (SemGravidade(smr.sharedMesh))
-            {
-                EditorGUILayout.HelpBox("Esta malha e de uma versao antiga: ao levantar o braco, as gotas sobem. Clique abaixo para corrigir.", MessageType.Warning);
-                if (GUILayout.Button("Atualizar malha (gravidade)", GUILayout.Height(30))) Tentar(() => { GravarTangentes(smr); AssetDatabase.SaveAssets(); });
-            }
-            else EditorGUILayout.HelpBox("A chuva ja esta aplicada nesta malha.", MessageType.Info);
-            if (GUILayout.Button("Criar menu do jogo (VRCFury)", GUILayout.Height(30)))
-            {
-                Selection.activeGameObject = smr.gameObject;
-                ChuvaMenuVRChat.Criar();
-                GUIUtility.ExitGUI();
-            }
-            if (GUILayout.Button("Remover e voltar para a malha original")) Tentar(Remover);
-            return;
-        }
-        Mesh mesh = smr.sharedMesh;
-        Material[] mats = smr.sharedMaterials;
-        if (usar.Length != mesh.subMeshCount) usar = new bool[mesh.subMeshCount];
-        EditorGUILayout.LabelField("Marque os materiais que vao molhar (pele, por exemplo):", EditorStyles.boldLabel);
-        scroll = EditorGUILayout.BeginScrollView(scroll);
-        int tris = 0;
-        for (int i = 0; i < mesh.subMeshCount; i++)
-        {
-            string nome = i < mats.Length && mats[i] != null ? mats[i].name : "(vazio)";
-            int t = (int)(mesh.GetIndexCount(i) / 3);
-            usar[i] = EditorGUILayout.ToggleLeft(i + ": " + nome + "  (" + t + " triangulos)", usar[i]);
-            if (usar[i]) tris += t;
-        }
-        EditorGUILayout.EndScrollView();
-        EditorGUILayout.LabelField("Triangulos a mais no avatar: " + tris);
-        using (new EditorGUI.DisabledScope(tris == 0))
-            if (GUILayout.Button("Aplicar chuva", GUILayout.Height(30))) Tentar(Aplicar);
+        if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("Saia do modo Play primeiro. O que e feito durante o Play se perde.");
     }
 
-    static void Tentar(Action a)
+    public static ChuvaNoCorpo Aplicar(SkinnedMeshRenderer r, int[] partes, Material mat, int[] tipos = null)
     {
-        try { a(); }
-        catch (Exception e) { Debug.LogException(e); EditorUtility.DisplayDialog("Chuva no Corpo", e.Message, "OK"); }
-        GUIUtility.ExitGUI();
+        SairDoPlay();
+        if (EditorUtility.IsPersistent(r)) throw new Exception("Use o avatar que esta na cena.");
+        var av = r.GetComponentInParent<VRCAvatarDescriptor>(true);
+        if (av == null) throw new Exception("Esta malha nao esta dentro de um avatar do VRChat (VRC Avatar Descriptor).");
+        if (Achar(r) != null) throw new Exception("A chuva ja esta aplicada nesta malha.");
+        string erro = ChuvaMalha.Problema(r, partes);
+        if (erro != null) throw new Exception(erro);
+        // um rascunho da janela vira arquivo do projeto
+        if (mat == null || !EditorUtility.IsPersistent(mat)) mat = NovoMaterial(r, mat);
+        GameObject go = Objeto(av);
+        ChuvaNoCorpo c = Undo.AddComponent<ChuvaNoCorpo>(go);
+        c.malha = r;
+        c.tipos = ChuvaMalha.Tipos(r, partes, tipos).Zip(partes, (t, p) => new { t, p }).OrderBy(x => x.p).Select(x => x.t).ToArray();
+        c.partes = partes.OrderBy(x => x).ToArray();
+        c.material = mat;
+        EditorUtility.SetDirty(c);
+        ChuvaPrevia.Reconferir();
+        return c;
     }
 
-    static bool Aplicada(SkinnedMeshRenderer r)
+    // o objeto que guarda a chuva (e o menu) dentro do avatar
+    public static GameObject Objeto(VRCAvatarDescriptor av)
+    {
+        Transform t = av.transform.Find(OBJETO);
+        if (t != null) return t.gameObject;
+        var go = new GameObject(OBJETO);
+        go.transform.SetParent(av.transform, false);
+        Undo.RegisterCreatedObjectUndo(go, "Aplicar chuva");
+        return go;
+    }
+
+    // material novo, so na memoria
+    public static Material Rascunho()
+    {
+        Shader sh = Shader.Find(SHADER);
+        if (sh == null) throw new Exception("Shader nao encontrado: " + SHADER);
+        var m = new Material(sh);
+        ChuvaManutencao.PorTexturas(m);
+        return m;
+    }
+
+    static Material NovoMaterial(SkinnedMeshRenderer r, Material modelo)
+    {
+        Directory.CreateDirectory(PASTA);
+        AssetDatabase.Refresh();
+        Material mat = modelo != null ? new Material(modelo) { hideFlags = HideFlags.None } : Rascunho();
+        string limpo = string.Join("_", r.name.Split(Path.GetInvalidFileNameChars()));
+        AssetDatabase.CreateAsset(mat, AssetDatabase.GenerateUniqueAssetPath(PASTA + "/" + limpo + "_Chuva.mat"));
+        AssetDatabase.SaveAssets();
+        return mat;
+    }
+
+    public static void Remover(ChuvaNoCorpo c)
+    {
+        GameObject go = c.gameObject;
+        Undo.DestroyObjectImmediate(c);
+        // sem nenhuma chuva sobrando, o menu dela tambem sai
+        if (go.name == OBJETO && go.GetComponent<ChuvaNoCorpo>() == null && !PrefabUtility.IsPartOfPrefabInstance(go)) Undo.DestroyObjectImmediate(go);
+        ChuvaPrevia.Reconferir();
+    }
+
+    // ---- avatares feitos ate a versao 1.0.x, em que a malha era trocada na cena ----
+
+    public static bool Antiga(SkinnedMeshRenderer r)
     {
         string p = AssetDatabase.GetAssetPath(r.sharedMesh);
         return !string.IsNullOrEmpty(p) && p.StartsWith(PASTA + "/");
     }
 
-    void Aplicar()
+    static Mesh Original(Mesh copia)
     {
-        Mesh orig = smr.sharedMesh;
-        if (!orig.isReadable) throw new Exception("Ative 'Read/Write' nas opcoes de importacao do modelo (FBX) e tente de novo.");
-        if (smr.sharedMaterials.Length != orig.subMeshCount)
-            throw new Exception("O numero de materiais (" + smr.sharedMaterials.Length + ") e diferente do numero de partes da malha (" + orig.subMeshCount + "). Ajuste isso antes.");
-        Shader sh = Shader.Find(SHADER);
-        if (sh == null) throw new Exception("Shader nao encontrado: " + SHADER);
-        string guid; long id;
-        if (!AssetDatabase.TryGetGUIDAndLocalFileIdentifier(orig, out guid, out id))
-            throw new Exception("A malha original precisa ser um arquivo do projeto.");
-
-        List<Vector3> pos, nor, tan;
-        Repouso(out pos, out nor, out tan);
-
-        Mesh m = Instantiate(orig);
-        m.name = orig.name + "_Chuva";
-        m.SetUVs(6, pos);
-        m.SetUVs(7, nor);
-        var idx = new List<int>();
-        for (int i = 0; i < orig.subMeshCount; i++)
-        {
-            if (!usar[i]) continue;
-            if (orig.GetTopology(i) != MeshTopology.Triangles) throw new Exception("A parte " + i + " nao e feita de triangulos.");
-            idx.AddRange(orig.GetIndices(i, true));
-        }
-        int novo = m.subMeshCount;
-        m.subMeshCount = novo + 1;
-        m.SetIndices(idx.ToArray(), MeshTopology.Triangles, novo, false);
-        m.bounds = orig.bounds;
-
-        Directory.CreateDirectory(PASTA);
-        AssetDatabase.Refresh();
-        string limpo = string.Join("_", smr.name.Split(Path.GetInvalidFileNameChars()));
-        string meshPath = AssetDatabase.GenerateUniqueAssetPath(PASTA + "/" + limpo + "_Chuva.asset");
-        AssetDatabase.CreateAsset(m, meshPath);
-        // guarda qual era a malha original, para o botao Remover
-        AssetImporter imp = AssetImporter.GetAtPath(meshPath);
-        imp.userData = guid + "|" + id;
-        imp.SaveAndReimport();
-        m = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
-
-        var mat = new Material(sh);
-        ChuvaManutencao.PorTexturas(mat);
-        AssetDatabase.CreateAsset(mat, AssetDatabase.GenerateUniqueAssetPath(PASTA + "/" + limpo + "_Chuva.mat"));
-
-        Undo.RecordObject(smr, "Aplicar chuva");
-        float[] pesos = Pesos(smr);
-        var mats = new List<Material>(smr.sharedMaterials);
-        mats.Add(mat);
-        smr.sharedMesh = m;
-        smr.sharedMaterials = mats.ToArray();
-        Restaurar(smr, pesos);
-        GravarTangentes(smr);
-        PrefabUtility.RecordPrefabInstancePropertyModifications(smr);
-        EditorUtility.SetDirty(smr);
-        AssetDatabase.SaveAssets();
-        EditorGUIUtility.PingObject(mat);
-    }
-
-    void Remover()
-    {
-        AssetImporter imp = AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(smr.sharedMesh));
+        AssetImporter imp = AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(copia));
         string[] d = (imp.userData ?? "").Split('|');
-        Mesh orig = null;
         if (d.Length == 2)
             foreach (UnityEngine.Object o in AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GUIDToAssetPath(d[0])))
             {
                 string g; long id;
-                if (o is Mesh && AssetDatabase.TryGetGUIDAndLocalFileIdentifier(o, out g, out id) && id.ToString() == d[1]) orig = (Mesh)o;
+                if (o is Mesh && AssetDatabase.TryGetGUIDAndLocalFileIdentifier(o, out g, out id) && id.ToString() == d[1]) return (Mesh)o;
             }
-        if (orig == null) throw new Exception("Nao achei a malha original. Recoloque pelo campo Mesh do Skinned Mesh Renderer.");
-        Undo.RecordObject(smr, "Remover chuva");
-        float[] pesos = Pesos(smr);
-        var mats = new List<Material>(smr.sharedMaterials);
-        while (mats.Count > orig.subMeshCount) mats.RemoveAt(mats.Count - 1);
-        smr.sharedMesh = orig;
-        smr.sharedMaterials = mats.ToArray();
-        Restaurar(smr, pesos);
-        PrefabUtility.RecordPrefabInstancePropertyModifications(smr);
-        EditorUtility.SetDirty(smr);
+        throw new Exception("Nao achei a malha original. Recoloque pelo campo Mesh do Skinned Mesh Renderer.");
     }
 
-    static bool SemGravidade(Mesh m)
+    public static void Restaurar(SkinnedMeshRenderer r)
     {
-        return !m.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord5) || !m.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Tangent);
+        SairDoPlay();
+        Mesh orig = Original(r.sharedMesh);
+        Undo.RecordObject(r, "Devolver malha original");
+        var pesos = new float[r.sharedMesh.blendShapeCount];
+        for (int i = 0; i < pesos.Length; i++) pesos[i] = r.GetBlendShapeWeight(i);
+        r.sharedMaterials = r.sharedMaterials.Take(orig.subMeshCount).ToArray();
+        r.sharedMesh = orig;
+        for (int i = 0; i < pesos.Length && i < orig.blendShapeCount; i++) r.SetBlendShapeWeight(i, pesos[i]);
+        PrefabUtility.RecordPrefabInstancePropertyModifications(r);
+        EditorUtility.SetDirty(r);
     }
 
-    // Grava em UV5 a tangente da pose de repouso. Com ela o shader descobre quanto cada parte
-    // do corpo girou e para onde fica "para baixo". So mexe na copia da malha (pasta Gerado).
-    void GravarTangentes(SkinnedMeshRenderer r)
+    // todas de uma vez: ou converte tudo, ou nao muda nada
+    public static void ConverterTodas(IEnumerable<SkinnedMeshRenderer> rs)
     {
-        if (EditorApplication.isPlayingOrWillChangePlaymode) throw new Exception("Saia do modo Play primeiro.");
-        if (!Aplicada(r)) throw new Exception("Esta malha nao e a copia da chuva.");
-        Mesh m = r.sharedMesh;
-        if (!m.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Tangent)) m.RecalculateTangents();
-        List<Vector3> pos, nor, tan;
-        Repouso(out pos, out nor, out tan);
-        if (tan.Count != m.vertexCount) throw new Exception("Nao consegui ler as tangentes da malha.");
-        // as tres informacoes precisam vir da mesma pose
-        m.SetUVs(5, tan);
-        m.SetUVs(6, pos);
-        m.SetUVs(7, nor);
-        EditorUtility.SetDirty(m);
+        Undo.IncrementCurrentGroup();
+        Undo.SetCurrentGroupName("Converter chuva");
+        int grupo = Undo.GetCurrentGroup();
+        try { foreach (SkinnedMeshRenderer r in rs) Converter(r); Undo.CollapseUndoOperations(grupo); }
+        catch { Undo.RevertAllDownToGroup(grupo); throw; }
     }
 
-    static float[] Pesos(SkinnedMeshRenderer r)
+    public static ChuvaNoCorpo Converter(SkinnedMeshRenderer r)
     {
-        var p = new float[r.sharedMesh.blendShapeCount];
-        for (int i = 0; i < p.Length; i++) p[i] = r.GetBlendShapeWeight(i);
-        return p;
-    }
-
-    static void Restaurar(SkinnedMeshRenderer r, float[] p)
-    {
-        for (int i = 0; i < p.Length && i < r.sharedMesh.blendShapeCount; i++) r.SetBlendShapeWeight(i, p[i]);
-    }
-
-    // Abaixa os bracos por um instante, le a malha nessa pose e devolve tudo ao lugar.
-    void Repouso(out List<Vector3> pos, out List<Vector3> nor, out List<Vector3> tan)
-    {
-        pos = new List<Vector3>();
-        nor = new List<Vector3>();
-        tan = new List<Vector3>();
-        Animator an = smr.GetComponentInParent<Animator>(true);
-        Transform raiz = an != null ? an.transform : smr.transform.root;
-        var salvos = new List<KeyValuePair<Transform, Quaternion>>();
-        var tmp = new Mesh();
-        try
+        SairDoPlay();
+        Mesh copia = r.sharedMesh, orig = Original(copia);
+        Material mat = r.sharedMaterials.LastOrDefault(m => m != null && m.shader != null && m.shader.name == SHADER);
+        if (mat == null) throw new Exception("Nao achei o material da chuva nesta malha.");
+        // a ultima parte da copia e a soma, em ordem, das partes que foram marcadas
+        int[] agua = copia.GetIndices(copia.subMeshCount - 1, true);
+        var partes = new List<int>();
+        int pos = 0;
+        for (int i = 0; i < orig.subMeshCount && pos < agua.Length; i++)
         {
-            if (an != null && an.isHuman)
-            {
-                Braco(an, raiz, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, salvos);
-                Braco(an, raiz, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, salvos);
-            }
-            else Debug.LogWarning("Chuva no Corpo: avatar sem Animator humanoide, usando a pose atual dos bracos.");
-            smr.BakeMesh(tmp, true);
-            Matrix4x4 rot = Matrix4x4.TRS(raiz.position, raiz.rotation, Vector3.one).inverse * smr.transform.localToWorldMatrix;
-            Matrix4x4 rotN = rot.inverse.transpose;
-            Vector3[] v = tmp.vertices, n = tmp.normals;
-            foreach (Vector4 t in tmp.tangents) tan.Add(rot.MultiplyVector(new Vector3(t.x, t.y, t.z)).normalized);
-            for (int i = 0; i < v.Length; i++)
-            {
-                pos.Add(rot.MultiplyPoint3x4(v[i]));
-                nor.Add(i < n.Length ? rotN.MultiplyVector(n[i]).normalized : Vector3.forward);
-            }
+            int[] x = orig.GetIndices(i, true);
+            if (x.Length == 0 || pos + x.Length > agua.Length) continue;
+            bool igual = true;
+            for (int k = 0; k < x.Length && igual; k++) igual = agua[pos + k] == x[k];
+            if (igual) { partes.Add(i); pos += x.Length; }
         }
-        finally
-        {
-            for (int i = salvos.Count - 1; i >= 0; i--) salvos[i].Key.localRotation = salvos[i].Value;
-            DestroyImmediate(tmp);
-        }
-    }
-
-    static void Braco(Animator an, Transform raiz, HumanBodyBones a, HumanBodyBones b, HumanBodyBones c, List<KeyValuePair<Transform, Quaternion>> salvos)
-    {
-        Transform ta = an.GetBoneTransform(a), tb = an.GetBoneTransform(b), tc = an.GetBoneTransform(c);
-        if (ta == null || tb == null || tc == null) return;
-        salvos.Add(new KeyValuePair<Transform, Quaternion>(ta, ta.localRotation));
-        salvos.Add(new KeyValuePair<Transform, Quaternion>(tb, tb.localRotation));
-        ta.rotation = Quaternion.FromToRotation(tb.position - ta.position, -raiz.up) * ta.rotation;
-        tb.rotation = Quaternion.FromToRotation(tc.position - tb.position, -raiz.up) * tb.rotation;
+        if (pos != agua.Length) throw new Exception("A malha original mudou desde que a chuva foi aplicada. Use o botao que tira a chuva e aplique de novo.");
+        Undo.SetCurrentGroupName("Converter chuva");
+        int grupo = Undo.GetCurrentGroup();
+        try { Restaurar(r); ChuvaNoCorpo c = Aplicar(r, partes.ToArray(), mat); Undo.CollapseUndoOperations(grupo); return c; }
+        catch { Undo.RevertAllDownToGroup(grupo); throw; }
     }
 }
 #endif

@@ -6,7 +6,7 @@ Repositório VPM para o ALCOM / VCC.
 
 ## Pacotes
 - **Chuva no Corpo**: gotas de chuva animadas e pele molhada para avatares de VRChat (só PC).
-  Depois de instalar, abra `Tools > Chuva no Corpo` no Unity.
+  Depois de instalar, abra `sh-jmb > Chuva no Corpo` no Unity. O avatar não é alterado: a chuva entra sozinha no Play e no upload.
   O menu dentro do jogo usa o [VRCFury](https://vrcfury.com), que é instalado junto. Antes, adicione o repositório oficial dele no ALCOM: `https://vcc.vrcfury.com`
 
 Não apague nem recrie os arquivos `.meta`: é por eles que o Unity mantém o shader ligado nos materiais.

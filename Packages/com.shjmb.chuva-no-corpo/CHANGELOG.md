@@ -1,5 +1,19 @@
 # Mudanças
 
+## 1.1.0
+- A chuva não altera mais o avatar: a malha e os materiais dele ficam intactos na cena, e a chuva entra sozinha no Play e no upload.
+- A configuração fica no objeto "Chuva no Corpo", dentro do avatar. Para tirar tudo, inclusive o menu, basta apagar esse objeto.
+- Janela nova: o avatar com a chuva em tempo real, seis estilos prontos, seus próprios estilos e todos os ajustes num lugar só. A câmera usa os mesmos controles da aba Scene.
+- Escolha das peças: passe o mouse para destacar cada uma em rosa no modelo e clique para molhar. Dá para escolher várias e aplicar todas de uma vez.
+- Tema claro e tema escuro em rosa, com um botão no canto das abas. A escolha fica salva no computador.
+- As gotas não esticam mais em cabelo, pelo e rosto com sombreado modificado. Onde a própria malha está muito deformada, a gota some em vez de sair torta.
+- Cada parte pode ser pele, cabelo ou roupa: na pele a água forma gotas e escorre; no cabelo as gotas são pequenas e as mechas ficam molhadas; na roupa o tecido absorve e escurece. O tipo é sugerido pelo nome e pode ser trocado na janela.
+- O menu do jogo aparece na janela como no VRChat: clique e gire os controles para ver o efeito no modelo. Dá para trocar os ícones e os nomes, escolher quais controles entram e se a chuva já começa ligada.
+- Com várias malhas, cada controle do menu respeita os ajustes de cada uma.
+- Os menus saíram de `Tools` e agora ficam na aba `sh-jmb`, na barra do Unity.
+- A chuva aparece na cena como prévia, que pode ser desligada.
+- Avatares feitos com a 1.0.x: abra `sh-jmb > Chuva no Corpo` e clique em "Devolver e manter a chuva". O menu do jogo antigo continua funcionando.
+
 ## 1.0.2
 - Nova licença de uso: comissões liberadas com crédito; venda e redistribuição só com autorização.
 

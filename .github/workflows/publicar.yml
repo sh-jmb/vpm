@@ -26,15 +26,25 @@ jobs:
           for d in Packages/*/; do
             nome=$(jq -r .name "$d/package.json"); ver=$(jq -r .version "$d/package.json")
             tag="$nome-$ver"; zip="$PWD/$tag.zip"
-            if gh release view "$tag" >/dev/null 2>&1; then echo "$tag ja publicada"; continue; fi
+            if gh release view "$tag" >/dev/null 2>&1; then
+              # ja publicada: os arquivos precisam ser os mesmos da tag
+              git fetch -q --depth=1 origin "+refs/tags/$tag:refs/tags/$tag"
+              if ! git diff --quiet "$tag" HEAD -- "$d"; then
+                echo "::error::$nome mudou, mas a versao $ver ja foi publicada. Aumente version no package.json."
+                exit 1
+              fi
+              echo "$tag ja publicada"; continue
+            fi
             (cd "$d" && zip -qr "$zip" .)
             gh release create "$tag" "$zip" --target "$GITHUB_SHA" --title "$nome $ver" --notes-file "$d/CHANGELOG.md"
           done
       - name: Montar a lista
         run: |
           mkdir -p baixados
-          for t in $(gh release list --limit 200 --json tagName --jq '.[].tagName'); do
-            gh release download "$t" --pattern '*.zip' --dir "baixados/$t" || true
+          # se um download falhar, para aqui: melhor manter a lista antiga do que publicar sem uma versao
+          tags=$(gh release list --exclude-drafts --limit 200 --json tagName --jq '.[].tagName')
+          for t in $tags; do
+            gh release download "$t" --pattern '*.zip' --dir "baixados/$t"
           done
           python3 .github/scripts/build_index.py baixados "$GITHUB_REPOSITORY" site
       - uses: actions/configure-pages@v5

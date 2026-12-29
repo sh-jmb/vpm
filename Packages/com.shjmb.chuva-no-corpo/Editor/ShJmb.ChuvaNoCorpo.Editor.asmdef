@@ -1,7 +1,7 @@
 {
   "name": "ShJmb.ChuvaNoCorpo.Editor",
   "rootNamespace": "",
-  "references": [],
+  "references": ["ShJmb.ChuvaNoCorpo", "VRC.SDKBase.Editor.BuildPipeline"],
   "includePlatforms": ["Editor"],
   "excludePlatforms": [],
   "allowUnsafeCode": false,
