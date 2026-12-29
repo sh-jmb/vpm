@@ -5,6 +5,8 @@
 #define CH_PELUGEM 3
 #define CH_MECHAS 4
 #define CH_VOLUME 5
+#define CH_ESCAMAS 6
+#define CH_OSSO 7
 #define CH_PERTO 3.0  // ate aqui (metros) o volume aparece inteiro
 #define CH_LONGE 4.0  // daqui em diante so a camada lisa
 float3 ch_h3(float3 p){ p=frac(p*float3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return frac((p.xxy+p.yxx)*p.zyx); }
@@ -47,7 +49,55 @@ void ch_mechas(float3 p,float3 N,float3 G,float3 S,float esc,float larg,inout Ch
 // brilho que corre ao longo do fio
 float ch_fio(float3 T,float3 L,float3 V,float e){ float h=dot(T,normalize(L+V)); return pow(sqrt(saturate(1.0-h*h)),e); }
 
+// escamas: discos que se cobrem como telhas, com a beirada livre no sentido do corpo.
+// n = inclinacao (sentido, lado, para fora), fresta escura, id da escama
+void ch_escamas(float3 p,float3 N,float3 G,float3 S,float esc,out float3 n,out float fresta,out float id,out float borda){
+    float3 q=p*esc,i=floor(q); float melhor=-9.0,segundo=-9.0; float2 m=float2(0,0); float em=0.0; id=0.0;
+    [loop] for(uint k=0;k<27;k++){
+        float3 c=i+float3(k%3u,(k/3u)%3u,k/9u)-1.0,r=ch_h3(c+3.7),d=q-c-.5-(r-.5)*.5;
+        float dn=abs(dot(d,N)); if(dn>.72) continue;
+        float a=dot(d,G)+.25,b=dot(d,S);
+        // na frente a beirada e redonda; atras ela some debaixo das outras
+        float e=length(float2(b/.74,(a>0.0?a/.80:a/1.25)));
+        if(e>1.0) continue;
+        float h=a-dn*.35+r.z*.10;
+        if(h>melhor){ segundo=melhor; melhor=h; m=float2(a,b); em=e; id=r.x; }
+        else segundo=max(segundo,h);
+    }
+    if(melhor<-8.0){ n=float3(0,0,1); fresta=1.0; borda=0.0; return; }
+    borda=smoothstep(.80,.97,em);
+    float aneis=sin(em*34.0+id*6.0)*.055*(1.0-borda);
+    float2 fora=normalize(m+1e-4);
+    n=float3(m*float2(.42,.75)+fora*(aneis+borda*.85)+float2(-.16,(id-.5)*.22),1.0);
+    // a raiz fica na sombra da escama de cima
+    fresta=saturate(1.0-smoothstep(-.35,.15,m.x))*.75+borda*.55;
+}
 #ifdef CHUVA_CORE
+// osso: poros em regioes, sulcos rasos no comprimento e uma ondulacao larga
+void ch_poros(float3 p,float3 N,float3 G,float3 S,float esc,float quantos,inout float2 g,inout float f){
+    float3 q=p*esc,i=floor(q),r=ch_h3(i+9.1),d=q-i-.28-r.yzx*.44; if(frac(r.y*7.3+r.z)>quantos) return;
+    // onde a superficie corta a bolinha, comprida no sentido do osso
+    float h=dot(d,N),a=dot(d,G)*.6,b=dot(d,S),raio=.10+.22*r.x*r.z+.05*r.x,x=(a*a+b*b)/(raio*raio)+h*h*9.0;
+    if(x>=1.0) return;
+    g-=float2(a,b)/raio*1.7*smoothstep(1.0,.7,x); f=max(f,smoothstep(1.0,.15,x));
+}
+void ch_osso(float3 p,float3 N,float3 G,float3 S,float esc,out float3 n,out float fresta){
+    float2 g=float2(0,0); fresta=0.0;
+    // grade torta em relacao ao corpo, para os furinhos nao sairem em fileiras
+    const float3x3 R=float3x3(0.36,0.48,-0.8,-0.8,0.6,0,0.48,0.64,0.6);
+    float3 pr=mul(R,p),Nt=mul(R,N),Gt=mul(R,G),St=mul(R,S);
+    // mais poroso em umas partes que em outras, como perto das juntas
+    float onde=smoothstep(.35,.75,ch_ruido(p*esc*.22+4.0));
+    ch_poros(pr,Nt,Gt,St,esc*1.5,.10+.30*onde,g,fresta);
+    ch_poros(mul(R,pr)+1.7,mul(R,Nt),mul(R,Gt),mul(R,St),esc*3.1,.18+.60*onde,g,fresta);
+    ch_poros(pr.yzx+4.1,Nt.yzx,Gt.yzx,St.yzx,esc*4.3,.15+.65*onde,g,fresta);
+    ChMecha m=(ChMecha)0; ch_mechas(p,N,G,S,esc*.75,.15,m);
+    if(m.h>0.0&&m.id<.55){ float k=smoothstep(0.0,.3,m.t)*smoothstep(1.0,.6,m.t); g+=float2(-m.eixo.y,m.eixo.x)*(-m.e*.75*k*(1.0-m.e*m.e)*2.0); fresta=max(fresta,(1.0-m.e*m.e)*.38*k); }
+    // ondulacao: a inclinacao de um ruido largo
+    float3 q=p*esc*.55; float c=ch_ruido(q),e=.25;
+    float2 o=float2(ch_ruido(q+G*e)-c,ch_ruido(q+S*e)-c)/e; g-=o*.55; fresta=max(fresta,saturate(.42-c)*.9);
+    n=float3(g,1.0);
+}
 // pelugem e mechas em uma camada so, por cima da pele. Devolve cor premultiplicada e alfa
 float4 ch_pelo(float3 p,float3 Nr,float4 gr,float3 N,float3 gw,float3 V,float3 L,float3 LC,float3 amb,float t,float tipo,float tam,float px,
                float qp,float escuro,float brFilme,float brGota){

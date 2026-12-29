@@ -8,14 +8,14 @@ using UnityEngine;
 
 public static class ChuvaPelo
 {
-    public const int PELUGEM = 3, MECHAS = 4, VOLUME = 5;
+    public const int PELUGEM = 3, MECHAS = 4, VOLUME = 5, ESCAMAS = 6, OSSO = 7;
     const string SHADER = "Joseph/Chuva no Corpo (Pelo)";
     static readonly string[] PONTAS = { "ear", "orelha", "mimi", "tail", "cauda", "rabo", "shippo" };
 
     struct Trecho { public Vector3 a, b, d; }
 
     // direcao em xyz e quanto pelo em w, para cada vertice
-    public static Vector4[] Pentear(SkinnedMeshRenderer smr, Animator an, List<Vector3> pos, List<Vector3> nor, List<int> tri, Func<Transform, Vector3> onde)
+    public static Vector4[] Pentear(SkinnedMeshRenderer smr, Animator an, List<Vector3> pos, List<Vector3> nor, List<int> tri, HashSet<int> inteiras, Func<Transform, Vector3> onde)
     {
         var trechos = new List<Trecho>();
         Vector3 cab = Vector3.zero; bool temCab = false; float k = 1;
@@ -80,6 +80,7 @@ public static class ChuvaPelo
         if (temCab) foreach (HumanBodyBones o in new[] { HumanBodyBones.LeftHand, HumanBodyBones.RightHand, HumanBodyBones.LeftFoot, HumanBodyBones.RightFoot, HumanBodyBones.LeftToes, HumanBodyBones.RightToes })
             if (an.GetBoneTransform(o) != null) extremos.Add(onde(an.GetBoneTransform(o)));
         TirarSoltas(g, pos, tri, naPonta, p => !temCab || p.y > cab.y - .02f * k || extremos.Any(x => (x - p).magnitude < .17f * k));
+        foreach (int i in inteiras) g[i].w = 1; // osso e feito de pecas soltas: vale todo ele
         return g;
     }
 

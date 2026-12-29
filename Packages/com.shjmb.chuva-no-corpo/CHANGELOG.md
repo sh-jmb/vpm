@@ -1,5 +1,11 @@
 # Mudanças
 
+## 1.3.0
+- Dois tipos novos em `Onde molha`: **Escamas** (escamas de peixe que se cobrem como telhas, com um leve furta-cor) e **Osso** (relevo com poros e sulcos rasos). As gotas param e escorrem por cima dos dois.
+- As escamas seguem o sentido do corpo, como o pelo, e deixam de fora olhos, dentes e garras.
+- Ajustes novos em `Pele molhada`: tamanho e relevo das escamas e do osso.
+- Peças com nome de osso (bone, skull) ou de peixe (scale, fish, shark) vêm sugeridas com o tipo certo. O que já estava aplicado não muda.
+
 ## 1.2.0
 - Três tipos novos para avatares com pelo, em `Onde molha`: **Pelugem** (pele com pelo curtinho e muitas gotinhas presas), **Mechas** (o pelo junta em pontas molhadas) e **Volume** (as mesmas mechas levantadas da pele, saindo do contorno do corpo).
 - O pelo segue o sentido do corpo: desce pelos braços e pernas, sai do focinho para trás no rosto e vai da base à ponta nas orelhas e na cauda. Olhos, dentes e garras continuam molhando como pele.

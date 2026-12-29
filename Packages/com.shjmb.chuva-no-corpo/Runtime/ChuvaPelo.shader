@@ -71,7 +71,7 @@ Shader "Joseph/Chuva no Corpo (Pelo)"
                 o.n=normalize(UnityObjectToWorldNormal(v.normal));
                 o.uv=v.uv; o.rest=v.rest.xyz;
                 float tipo; float4 gr; float3 gw; ch_pelo_vert(v.restN,v.restT.xyz,o.n,UnityObjectToWorldDir(v.tangent.xyz),tipo,gr,gw);
-                o.gw=float4(gw,tipo>4.5?gr.w:0.0);
+                o.gw=float4(gw,abs(tipo-CH_VOLUME)<.5?gr.w:0.0);
                 return o;
             }
             [instance(VEZES)] [maxvertexcount(40)]

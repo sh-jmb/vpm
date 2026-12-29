@@ -926,14 +926,11 @@ public class ChuvaJanela : EditorWindow
         Barra("Escurecer a pele", "_ChuvaPele", "%");
         Barra("Brilho da pele molhada", "_ChuvaPelicula", "");
         Barra("Poros", "_ChuvaPoros", "");
-        foreach (string p in new[] { "_ChuvaPeloTamanho", "_ChuvaPeloAltura" })
-        {
-            // so para quem tem pelo
-            int min = p == "_ChuvaPeloAltura" ? ChuvaPelo.VOLUME : ChuvaPelo.PELUGEM;
-            Barra(min == ChuvaPelo.VOLUME ? "Altura do pelo" : "Tamanho das mechas", p, "x");
-            VisualElement b = conteudo[conteudo.childCount - 1];
-            sincronizar.Add(() => b.style.display = TemPelo(min) ? DisplayStyle.Flex : DisplayStyle.None);
-        }
+        // so para quem tem pelo, escamas ou osso
+        BarraDe("Tamanho das mechas", "_ChuvaPeloTamanho", ChuvaPelo.PELUGEM, ChuvaPelo.VOLUME);
+        BarraDe("Altura do pelo", "_ChuvaPeloAltura", ChuvaPelo.VOLUME, ChuvaPelo.VOLUME);
+        BarraDe("Tamanho das escamas e do osso", "_ChuvaEscamaTamanho", ChuvaPelo.ESCAMAS, ChuvaPelo.OSSO);
+        BarraDe("Relevo das escamas e do osso", "_ChuvaRelevoPeca", ChuvaPelo.ESCAMAS, ChuvaPelo.OSSO);
         var cor = new ColorField { showAlpha = false };
         cor.style.width = 76; cor.style.marginRight = 0;
         cor.RegisterValueChangedCallback(e => Mexer("Luz dentro da gota", m => m.SetColor("_ChuvaCorInterna", e.newValue)));
@@ -941,12 +938,25 @@ public class ChuvaJanela : EditorWindow
         conteudo.Add(Caixa("ch-linha", Texto("Luz dentro da gota", "ch-x"), cor));
     }
 
-    bool TemPelo(int min) { return Tipos.Any(t => t >= min) || (juntas && (Todas.Any(c => ChuvaMalha.Tipos(c.malha, c.partes, c.tipos).Any(t => t >= min)) || AAplicar().Any(m => ChuvaMalha.Tipos(m.malha, m.partes, m.tipos).Any(t => t >= min)))); }
+    // uma barra que so aparece quando algum tipo entre de e ate esta em uso
+    void BarraDe(string nome, string prop, int de, int ate)
+    {
+        Barra(nome, prop, "x");
+        VisualElement b = conteudo[conteudo.childCount - 1];
+        sincronizar.Add(() => b.style.display = TemTipo(de, ate) ? DisplayStyle.Flex : DisplayStyle.None);
+    }
+
+    bool TemTipo(int de, int ate)
+    {
+        Func<int, bool> e = t => t >= de && t <= ate;
+        return Tipos.Any(e) || (juntas && (Todas.Any(c => ChuvaMalha.Tipos(c.malha, c.partes, c.tipos).Any(e)) || AAplicar().Any(m => ChuvaMalha.Tipos(m.malha, m.partes, m.tipos).Any(e))));
+    }
 
     static readonly string[] DICAS =
     {
         "Gotas paradas e escorrendo, com poros", "Para cabelo: gotas pequenas e rapidas, e mechas molhadas", "O tecido absorve: manchas escuras, quase sem gotas",
-        "Pele com pelo curtinho: pelos finos deitados e muitas gotinhas presas", "Pelo molhado que junta em mechas", "Mechas levantadas da pele. E o mais pesado: use so onde aparece"
+        "Pele com pelo curtinho: pelos finos deitados e muitas gotinhas presas", "Pelo molhado que junta em mechas", "Mechas levantadas da pele. E o mais pesado: use so onde aparece",
+        "Escamas de peixe que se cobrem como telhas, com brilho furta-cor", "Osso molhado: sulcos no comprimento e furinhos"
     };
 
     void Onde()
@@ -973,7 +983,7 @@ public class ChuvaJanela : EditorWindow
                 if (j % 3 == 0) como.Add(linha = Caixa("ch-linha"));
                 Button x = Botao(ChuvaMalha.TIPOS[j], null, () => MudarTipo(k, t));
                 x.tooltip = DICAS[j];
-                if (j % 3 == 2) x.AddToClassList("ch-fim");
+                if (j % 3 == 2 || j == ChuvaMalha.TIPOS.Length - 1) x.AddToClassList("ch-fim");
                 sincronizar.Add(() => { int i2 = Array.IndexOf(Partes, k); x.EnableInClassList("ch-on", i2 >= 0 && Tipos[i2] == t); });
                 linha.Add(x);
             }
