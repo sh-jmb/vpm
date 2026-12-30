@@ -1,5 +1,12 @@
 # Mudanças
 
+## 1.4.0
+- Tipo novo em `Onde molha`: **Tubarão** (dentinhos bem finos, com brilho de cetim). De longe a pele parece lisa.
+- **Escamas** agora são prateadas, com um toque de furta-cor, e cada uma reflete para um lado.
+- As escamas diminuem no rosto, nas mãos e nos pés, e não cobrem mais a boca. O tamanho segue os ossos do avatar.
+- Peças com nome de tubarão (shark) vêm sugeridas como Tubarão. O que já estava aplicado não muda.
+- Os ajustes de escamas, osso e tubarão em `Pele molhada` agora se chamam **Tamanho da textura** e **Relevo da textura**.
+
 ## 1.3.0
 - Dois tipos novos em `Onde molha`: **Escamas** (escamas de peixe que se cobrem como telhas, com um leve furta-cor) e **Osso** (relevo com poros e sulcos rasos). As gotas param e escorrem por cima dos dois.
 - As escamas seguem o sentido do corpo, como o pelo, e deixam de fora olhos, dentes e garras.

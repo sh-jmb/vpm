@@ -929,8 +929,8 @@ public class ChuvaJanela : EditorWindow
         // so para quem tem pelo, escamas ou osso
         BarraDe("Tamanho das mechas", "_ChuvaPeloTamanho", ChuvaPelo.PELUGEM, ChuvaPelo.VOLUME);
         BarraDe("Altura do pelo", "_ChuvaPeloAltura", ChuvaPelo.VOLUME, ChuvaPelo.VOLUME);
-        BarraDe("Tamanho das escamas e do osso", "_ChuvaEscamaTamanho", ChuvaPelo.ESCAMAS, ChuvaPelo.OSSO);
-        BarraDe("Relevo das escamas e do osso", "_ChuvaRelevoPeca", ChuvaPelo.ESCAMAS, ChuvaPelo.OSSO);
+        BarraDe("Tamanho da textura", "_ChuvaEscamaTamanho", ChuvaPelo.ESCAMAS, ChuvaPelo.TUBARAO);
+        BarraDe("Relevo da textura", "_ChuvaRelevoPeca", ChuvaPelo.ESCAMAS, ChuvaPelo.TUBARAO);
         var cor = new ColorField { showAlpha = false };
         cor.style.width = 76; cor.style.marginRight = 0;
         cor.RegisterValueChangedCallback(e => Mexer("Luz dentro da gota", m => m.SetColor("_ChuvaCorInterna", e.newValue)));
@@ -956,7 +956,8 @@ public class ChuvaJanela : EditorWindow
     {
         "Gotas paradas e escorrendo, com poros", "Para cabelo: gotas pequenas e rapidas, e mechas molhadas", "O tecido absorve: manchas escuras, quase sem gotas",
         "Pele com pelo curtinho: pelos finos deitados e muitas gotinhas presas", "Pelo molhado que junta em mechas", "Mechas levantadas da pele. E o mais pesado: use so onde aparece",
-        "Escamas de peixe que se cobrem como telhas, com brilho furta-cor", "Osso molhado: sulcos no comprimento e furinhos"
+        "Escamas de peixe prateadas, que se cobrem como telhas e diminuem no rosto, nas mãos e nos pés", "Osso molhado: sulcos no comprimento e furinhos",
+        "Pele de tubarão: dentinhos bem finos, com brilho de cetim. De longe parece lisa"
     };
 
     void Onde()

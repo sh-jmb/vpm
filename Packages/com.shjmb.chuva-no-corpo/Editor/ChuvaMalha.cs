@@ -27,9 +27,10 @@ public static class ChuvaMalha
         return null;
     }
 
-    public static readonly string[] TIPOS = { "Pele", "Cabelo", "Roupa", "Pelugem", "Mechas", "Volume", "Escamas", "Osso" };
+    public static readonly string[] TIPOS = { "Pele", "Cabelo", "Roupa", "Pelugem", "Mechas", "Volume", "Escamas", "Osso", "Tubarão" };
     static readonly string[] OSSO = { "bone", "bones", "osso", "ossos", "skeleton", "esqueleto", "skull", "caveira" };
-    static readonly string[] ESCAMAS = { "scale", "scales", "escama", "escamas", "fish", "peixe", "shark", "tubarao" };
+    static readonly string[] ESCAMAS = { "scale", "scales", "escama", "escamas", "fish", "peixe" };
+    static readonly string[] TUBARAO = { "shark", "sharks", "tubarao" };
     static readonly string[] PELO = { "fur", "underfur", "neckfur", "pelo", "pelugem", "fluff" };
     static readonly string[] CABELO = { "hair", "cabelo", "bang", "bangs", "fringe", "ponytail", "ahoge", "tail", "cauda", "rabo", "mane", "ear", "ears", "orelha", "orelhas" };
     static readonly string[] ROUPA = { "cloth", "clothes", "clothing", "outfit", "roupa", "shirt", "tshirt", "top", "pants", "shorts", "jeans", "skirt", "saia", "dress", "vestido", "jacket", "coat", "casaco", "hoodie", "sweater", "sock", "socks", "meia", "stocking", "stockings", "thighhighs", "shoe", "shoes", "boots", "sapato", "glove", "gloves", "luva", "bra", "panties", "underwear", "bikini", "sleeve", "sleeves", "scarf", "hat", "calca", "camisa", "camiseta", "blusa" };
@@ -53,6 +54,7 @@ public static class ChuvaMalha
             if (p.Any(x => x == "skin" || x == "body" || x == "face" || x == "pele" || x == "corpo" || x == "rosto")) return 0;
             if (p.Any(x => ROUPA.Contains(x))) return 2;
             if (p.Any(x => OSSO.Contains(x))) return ChuvaPelo.OSSO;
+            if (p.Any(x => TUBARAO.Contains(x))) return ChuvaPelo.TUBARAO;
             if (p.Any(x => ESCAMAS.Contains(x))) return ChuvaPelo.ESCAMAS;
             if (p.Any(x => PELO.Contains(x))) return ChuvaPelo.MECHAS;
             if (p.Any(x => CABELO.Contains(x))) return 1;
@@ -101,7 +103,7 @@ public static class ChuvaMalha
                 if (t >= ChuvaPelo.PELUGEM) peludo.AddRange(x);
             }
             Vector2[] face = Faces(pos, nor, idx);
-            Vector4[] pelo = peludo.Count > 0 ? ChuvaPelo.Pentear(smr, an, pos, nor, peludo, new HashSet<int>(peludo.Where(i => tipo[i] == ChuvaPelo.OSSO)), onde) : null;
+            Vector4[] pelo = peludo.Count > 0 ? ChuvaPelo.Pentear(smr, an, pos, nor, peludo, new HashSet<int>(peludo.Where(i => tipo[i] == ChuvaPelo.OSSO)), new HashSet<int>(peludo.Where(i => tipo[i] == ChuvaPelo.ESCAMAS)), onde) : null;
             m.SetUVs(5, tan.Select((v, i) => new Vector4(v.x, v.y, v.z, face[i].x)).ToList());
             m.SetUVs(6, pos.Select((v, i) => new Vector4(v.x, v.y, v.z, face[i].y)).ToList());
             m.SetUVs(7, nor.Select((v, i) => pelo != null && tipo[i] >= ChuvaPelo.PELUGEM ? ChuvaPelo.Guardar(v, tan[i], pelo[i], tipo[i]) : new Vector4(v.x, v.y, v.z, 10 + tipo[i])).ToList());

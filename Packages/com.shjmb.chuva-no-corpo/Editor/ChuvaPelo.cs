@@ -8,18 +8,19 @@ using UnityEngine;
 
 public static class ChuvaPelo
 {
-    public const int PELUGEM = 3, MECHAS = 4, VOLUME = 5, ESCAMAS = 6, OSSO = 7;
+    public const int PELUGEM = 3, MECHAS = 4, VOLUME = 5, ESCAMAS = 6, OSSO = 7, TUBARAO = 8;
     const string SHADER = "Joseph/Chuva no Corpo (Pelo)";
     static readonly string[] PONTAS = { "ear", "orelha", "mimi", "tail", "cauda", "rabo", "shippo" };
 
     struct Trecho { public Vector3 a, b, d; }
 
     // direcao em xyz e quanto pelo em w, para cada vertice
-    public static Vector4[] Pentear(SkinnedMeshRenderer smr, Animator an, List<Vector3> pos, List<Vector3> nor, List<int> tri, HashSet<int> inteiras, Func<Transform, Vector3> onde)
+    public static Vector4[] Pentear(SkinnedMeshRenderer smr, Animator an, List<Vector3> pos, List<Vector3> nor, List<int> tri, HashSet<int> inteiras, HashSet<int> escamas, Func<Transform, Vector3> onde)
     {
         var trechos = new List<Trecho>();
         Vector3 cab = Vector3.zero; bool temCab = false; float k = 1;
         var olhos = new List<Vector3>();
+        var miudas = new List<Miuda>();
         if (an != null && an.isHuman)
         {
             Func<HumanBodyBones, Transform> O = an.GetBoneTransform;
@@ -36,6 +37,9 @@ public static class ChuvaPelo
                 Transform br = O(e ? HumanBodyBones.LeftUpperArm : HumanBodyBones.RightUpperArm), an2 = O(e ? HumanBodyBones.LeftLowerArm : HumanBodyBones.RightLowerArm), mao = O(e ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand);
                 Transform cx = O(e ? HumanBodyBones.LeftUpperLeg : HumanBodyBones.RightUpperLeg), jo = O(e ? HumanBodyBones.LeftLowerLeg : HumanBodyBones.RightLowerLeg), pe = O(e ? HumanBodyBones.LeftFoot : HumanBodyBones.RightFoot), de = O(e ? HumanBodyBones.LeftToes : HumanBodyBones.RightToes);
                 Ligar(trechos, br, an2, onde); Ligar(trechos, an2, mao, onde); Ligar(trechos, cx, jo, onde); Ligar(trechos, jo, pe, onde); Ligar(trechos, pe, de, onde);
+                // do pulso e do tornozelo ate a ponta as escamas diminuem; so conta quem e do proprio braco ou da propria perna
+                if (an2 != null && mao != null) miudas.Add(new Miuda { c = onde(mao) + (onde(mao) - onde(an2)).normalized * .05f * k, d = (onde(mao) - onde(an2)).normalized, ossos = Filhos(smr, an2) });
+                if (jo != null && pe != null) miudas.Add(new Miuda { c = onde(pe), d = Vector3.down, ossos = Filhos(smr, jo) });
                 if (an2 != null && mao != null) { Vector3 m = onde(mao), d = (m - onde(an2)).normalized; trechos.Add(new Trecho { a = m, b = m + d * .12f * k, d = d }); }
             }
             if (h != null && q != null) Ligar(trechos, h, q, onde);
@@ -54,7 +58,7 @@ public static class ChuvaPelo
                 s += t.d / Mathf.Pow((p - t.a - (t.b - t.a) * u).magnitude / k + .005f, 4);
             }
             s = s.sqrMagnitude > 0 ? s.normalized : Vector3.down;
-            float quanto = 1;
+            float quanto = 1, livre = 1, tam = 1; // livre: 0 em cima dos olhos; tam: 0 na escama menor, 1 na maior
             if (temCab)
             {
                 // no rosto o pelo sai do focinho e vai para tras; ali ele e mais curto
@@ -63,7 +67,10 @@ public static class ChuvaPelo
                 s = Vector3.Slerp(s, ((p - nariz).normalized * .9f + new Vector3(0, -.35f, -.3f)).normalized, c);
                 quanto = Mathf.Lerp(1, .5f, c);
                 foreach (Vector3 o in olhos)
-                    if (p.z > cab.z) quanto *= Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.020f * k, .030f * k, new Vector2(p.x - o.x, p.y - o.y).magnitude));
+                    if (p.z > cab.z) livre *= Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.020f * k, .030f * k, new Vector2(p.x - o.x, p.y - o.y).magnitude));
+                quanto *= livre;
+                tam = Perto(p, nariz, .19f * k, 0);
+                if (i < pesos.Length) foreach (Miuda x in miudas) tam = Mathf.Min(tam, Mathf.Lerp(1, Perto(x.d * Mathf.Min(Vector3.Dot(p - x.c, x.d), 0), Vector3.zero, .18f * k, .17f), Peso(pesos[i], x.ossos)));
             }
             if (i < pesos.Length && pontas.Count > 0)
             {
@@ -71,9 +78,10 @@ public static class ChuvaPelo
                 BoneWeight b = pesos[i];
                 Somar(pontas, b.boneIndex0, b.weight0, ref x, ref w); Somar(pontas, b.boneIndex1, b.weight1, ref x, ref w);
                 Somar(pontas, b.boneIndex2, b.weight2, ref x, ref w); Somar(pontas, b.boneIndex3, b.weight3, ref x, ref w);
-                if (w > 0) { s = Vector3.Lerp(s, x / w, w); quanto = Mathf.Lerp(quanto, 1, w); naPonta[i] = w; }
+                if (w > 0) { s = Vector3.Lerp(s, x / w, w); quanto = Mathf.Lerp(quanto, 1, w); livre = Mathf.Lerp(livre, 1, w); naPonta[i] = w; }
             }
-            g[i] = new Vector4(s.x, s.y, s.z, quanto);
+            // nas escamas a mesma conta guarda as duas coisas: ate .5 se ha escama, dali em diante o tamanho
+            g[i] = new Vector4(s.x, s.y, s.z, escamas.Contains(i) ? livre * (.5f + .5f * tam) : quanto);
         }
         // olhos e dentes ficam na cabeca; garras, nas maos e nos pes
         var extremos = new List<Vector3>();
@@ -82,6 +90,21 @@ public static class ChuvaPelo
         TirarSoltas(g, pos, tri, naPonta, p => !temCab || p.y > cab.y - .02f * k || extremos.Any(x => (x - p).magnitude < .17f * k));
         foreach (int i in inteiras) g[i].w = 1; // osso e feito de pecas soltas: vale todo ele
         return g;
+    }
+
+    struct Miuda { public Vector3 c, d; public HashSet<int> ossos; }
+
+    static float Perto(Vector3 p, Vector3 c, float alcance, float menor) { return Mathf.Lerp(menor, 1, Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.25f, 1, (p - c).magnitude / alcance))); }
+
+    static HashSet<int> Filhos(SkinnedMeshRenderer smr, Transform raiz)
+    {
+        Transform[] o = smr.bones;
+        return new HashSet<int>(Enumerable.Range(0, o.Length).Where(i => o[i] != null && o[i].IsChildOf(raiz)));
+    }
+
+    static float Peso(BoneWeight b, HashSet<int> ossos)
+    {
+        return (ossos.Contains(b.boneIndex0) ? b.weight0 : 0) + (ossos.Contains(b.boneIndex1) ? b.weight1 : 0) + (ossos.Contains(b.boneIndex2) ? b.weight2 : 0) + (ossos.Contains(b.boneIndex3) ? b.weight3 : 0);
     }
 
     static void Ligar(List<Trecho> l, Transform a, Transform b, Func<Transform, Vector3> onde)

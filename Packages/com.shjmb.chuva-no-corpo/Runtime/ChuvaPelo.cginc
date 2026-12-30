@@ -7,6 +7,7 @@
 #define CH_VOLUME 5
 #define CH_ESCAMAS 6
 #define CH_OSSO 7
+#define CH_TUBARAO 8
 #define CH_PERTO 3.0  // ate aqui (metros) o volume aparece inteiro
 #define CH_LONGE 4.0  // daqui em diante so a camada lisa
 float3 ch_h3(float3 p){ p=frac(p*float3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return frac((p.xxy+p.yxx)*p.zyx); }
@@ -50,27 +51,55 @@ void ch_mechas(float3 p,float3 N,float3 G,float3 S,float esc,float larg,inout Ch
 float ch_fio(float3 T,float3 L,float3 V,float e){ float h=dot(T,normalize(L+V)); return pow(sqrt(saturate(1.0-h*h)),e); }
 
 // escamas: discos que se cobrem como telhas, com a beirada livre no sentido do corpo.
-// n = inclinacao (sentido, lado, para fora), fresta escura, id da escama
-void ch_escamas(float3 p,float3 N,float3 G,float3 S,float esc,out float3 n,out float fresta,out float id,out float borda){
-    float3 q=p*esc,i=floor(q); float melhor=-9.0,segundo=-9.0; float2 m=float2(0,0); float em=0.0; id=0.0;
-    [loop] for(uint k=0;k<27;k++){
-        float3 c=i+float3(k%3u,(k/3u)%3u,k/9u)-1.0,r=ch_h3(c+3.7),d=q-c-.5-(r-.5)*.5;
-        float dn=abs(dot(d,N)); if(dn>.72) continue;
-        float a=dot(d,G)+.25,b=dot(d,S);
-        // na frente a beirada e redonda; atras ela some debaixo das outras
-        float e=length(float2(b/.74,(a>0.0?a/.80:a/1.25)));
-        if(e>1.0) continue;
-        float h=a-dn*.35+r.z*.10;
-        if(h>melhor){ segundo=melhor; melhor=h; m=float2(a,b); em=e; id=r.x; }
-        else segundo=max(segundo,h);
+// Tres tamanhos: a escama maior fica por cima, e a menor aparece onde a maior nao nasce.
+// aqui = tamanho neste ponto (1 no tronco, menor no rosto, maos e pes), dt = como ele muda no repouso.
+// n = inclinacao (sentido, lado, para fora), fresta escura, id da escama, usado = escamas por metro
+void ch_escamas(float3 p,float3 N,float3 G,float3 S,float esc,float aqui,float3 dt,out float3 n,out float fresta,out float id,out float borda,out float usado){
+    n=float3(0,0,1); fresta=1.0; id=0.0; borda=0.0; usado=esc/.38;
+    [loop] for(uint l=0;l<3;l++){
+        float E=esc/(l==0?1.0:l==1?.62:.38),corte=l==0?.80:l==1?.48:-1.0;
+        // o tamanho vale no meio da escama, para ela nascer inteira ou nao nascer
+        float folga=min(length(dt)*1.6/E,.25)+.06; if(aqui+folga<corte) continue;
+        float3 q=p*E,i=floor(q); float melhor=-9.0,em=0.0; float2 m=float2(0,0);
+        [loop] for(uint k=0;k<27;k++){
+            float3 c=i+float3(k%3u,(k/3u)%3u,k/9u)-1.0,r=ch_h3(c+3.7+l*11.0),d=q-c-.5-(r-.5)*.5;
+            float dn=abs(dot(d,N)); if(dn>.72) continue;
+            // na frente a beirada e redonda; atras ela some debaixo das outras
+            float a=dot(d,G)+.25,b=dot(d,S),e=length(float2(b/.74,(a>0.0?a/.80:a/1.25)));
+            if(e>1.0) continue;
+            float h=a-dn*.35+r.z*.10; if(h<=melhor) continue;
+            if(l<2&&aqui-clamp(dot(dt,d)/E,-.25,.25)+(r.y-.5)*.10<corte) continue;
+            melhor=h; m=float2(a,b); em=e; id=r.x;
+        }
+        if(melhor<-8.0) continue;
+        usado=E; borda=smoothstep(.80,.97,em);
+        float aneis=sin(em*34.0+id*6.0)*.055*(1.0-borda); float2 fora=normalize(m+1e-4);
+        n=float3(m*float2(.42,.75)+fora*(aneis+borda*.85)+float2(-.16,(id-.5)*.22),1.0);
+        // a raiz fica na sombra da escama de cima
+        fresta=saturate(1.0-smoothstep(-.35,.15,m.x))*.75+borda*.55;
+        break;
     }
-    if(melhor<-8.0){ n=float3(0,0,1); fresta=1.0; borda=0.0; return; }
-    borda=smoothstep(.80,.97,em);
-    float aneis=sin(em*34.0+id*6.0)*.055*(1.0-borda);
-    float2 fora=normalize(m+1e-4);
-    n=float3(m*float2(.42,.75)+fora*(aneis+borda*.85)+float2(-.16,(id-.5)*.22),1.0);
-    // a raiz fica na sombra da escama de cima
-    fresta=saturate(1.0-smoothstep(-.35,.15,m.x))*.75+borda*.55;
+}
+// tubarao: dentinhos em ponta, com tres quilhas no comprimento
+void ch_dentinhos(float3 p,float3 N,float3 G,float3 S,float esc,out float3 n,out float fresta){
+    // grade torta em relacao ao corpo, para nao aparecerem fileiras
+    const float3x3 R=float3x3(-0.6384,-0.0512,-0.7680,-0.7680,-0.0240,0.6400,-0.0512,0.9984,-0.0240);
+    p+=float3(sin(p.y*61.0),sin(p.z*53.0),sin(p.x*57.0))*.004;
+    p=mul(R,p); N=mul(R,N); G=mul(R,G); S=mul(R,S);
+    float3 q=p*esc,i=floor(q); float melhor=-9.0,em=0.0,id=0.0; float2 m=float2(0,0);
+    [loop] for(uint k=0;k<27;k++){
+        float3 c=i+float3(k%3u,(k/3u)%3u,k/9u)-1.0,r=ch_h3(c+5.1),d=q-c-.5-(r-.5)*.8;
+        float dn=abs(dot(d,N)); if(dn>.85) continue;
+        float a=dot(d,G)+.2,b=dot(d,S)/.80,ab=abs(b);
+        // tres pontas na beirada: a do meio passa das outras
+        float ponta=.88-.62*ab+.13*cos(ab*9.4),e=max(ab,a>0.0?a/max(ponta,.05):-a/1.1);
+        if(e>1.0) continue;
+        float h=a-dn*.35+r.z*.12; if(h>melhor){ melhor=h; m=float2(a,b); em=e; id=r.x; }
+    }
+    if(melhor<-8.0){ n=float3(0,0,1); fresta=.35; return; }
+    float borda=smoothstep(.78,.98,em);
+    n=float3(-.10+borda*.35,sin(m.y*9.4)*.55*smoothstep(-.4,.1,m.x)+m.y*.35+(id-.5)*.12,1.0);
+    fresta=saturate(1.0-smoothstep(-.4,.05,m.x))*.5+borda*.35+(.5-.5*cos(m.y*9.4))*.18;
 }
 #ifdef CHUVA_CORE
 // osso: poros em regioes, sulcos rasos no comprimento e uma ondulacao larga
